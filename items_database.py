@@ -150,6 +150,7 @@ REVERSE_MAT_TYPES = {
 
 import os
 import math
+from typing import Optional
 import openpyxl
 
 def load_definitions_from_excel():
@@ -488,14 +489,23 @@ CRAFTING_BASE_FOCUS_PER_MAT = {
     12: 4714.375
 }
 
-def get_item_focus_cost(tier: str, recipe: dict, mastery_spec: int = 100, item_spec: int = 100) -> int:
+def get_item_focus_cost(
+    tier: str,
+    recipe: dict,
+    mastery_spec: int = 100,
+    item_spec: int = 100,
+    subcat: Optional[str] = None,
+    cat: Optional[str] = None,
+    item_specs_map: Optional[dict] = None,
+) -> int:
     """
     依據阿爾比恩官方專注點數公式計算單件裝備製造所需之專注點 (Focus Cost)：
     Focus Cost = Base Focus * (0.5 ^ (Efficiency / 10000))
     - 基礎專注 (Base Focus)：依裝備總材料數 × 官方製造每材料基礎專注 (依等效階級 Tier+Enchantment)
-    - 專精效率點數 (Efficiency)：
+    - 專精效率點數 (Efficiency / FCE)：
       * 內圈星盤製造大師 (0~100) * 30
       * 外圈單品專精 (0~100) * 250
+      * 同系所有非神器單品互助專精 (0~100) * 30
     """
     try:
         parts = str(tier).split(".")
@@ -518,7 +528,26 @@ def get_item_focus_cost(tier: str, recipe: dict, mastery_spec: int = 100, item_s
 
     m_spec = max(0, min(100, int(mastery_spec if mastery_spec is not None else 100)))
     i_spec = max(0, min(100, int(item_spec if item_spec is not None else 100)))
-    eff = (m_spec * 30) + (i_spec * 250)
+
+    if subcat:
+        siblings = [
+            sib for sib in EQUIPMENT_DEFINITIONS
+            if sib.get("subcat") == subcat and (not cat or sib.get("cat") == cat)
+        ]
+        if siblings:
+            if item_specs_map is not None:
+                mutual_spec_sum = sum(
+                    max(0, min(100, int(item_specs_map.get(sib["id"], i_spec))))
+                    for sib in siblings
+                )
+            else:
+                mutual_spec_sum = len(siblings) * i_spec
+        else:
+            mutual_spec_sum = i_spec
+    else:
+        mutual_spec_sum = i_spec
+
+    eff = (m_spec * 30) + (i_spec * 250) + (mutual_spec_sum * 30)
 
     # 官方減免指數曲線：每 10,000 點效率減半
     ratio = 0.5 ** (eff / 10000.0)

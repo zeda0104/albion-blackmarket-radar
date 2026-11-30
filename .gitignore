@@ -48,3 +48,5 @@ print_*
 inspect_*
 find_*
 test_*
+!tests/
+!tests/*.py

@@ -4,11 +4,12 @@ Albion Online 黑市製造利潤計算機 - 本機服務主程式
 
 import os
 import sys
+import hmac
 import time
 import threading
 import webbrowser
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Header, Query
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -63,9 +64,24 @@ scanner = MarketScanner(server_key="east")
 _init_specs = load_saved_specs()
 scanner.inner_spec = _init_specs.get("inner_spec", 100)
 scanner.outer_spec = _init_specs.get("outer_spec", 100)
+scanner.item_specs = _init_specs.get("item_specs") or {}
+scanner.mastery_specs = _init_specs.get("mastery_specs") or {}
 scanner.food = _init_specs.get("food_type", "kraken")
 scanner.custom_rune_prices = _init_specs.get("rune_custom_prices", {"T4": None, "T5": None, "T6": None, "T7": None, "T8": None})
 os.makedirs("static", exist_ok=True)
+
+
+def verify_write_access(
+    x_access_token: Optional[str] = Header(default=None),
+    token: Optional[str] = Query(default=None),
+):
+    """若伺服器有設定 ACCESS_TOKEN 環境變數，寫入型端點需攜帶相符口令（本機未設定則免密）"""
+    expected = os.environ.get("ACCESS_TOKEN", "").strip()
+    if not expected:
+        return
+    provided = (x_access_token or token or "").strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="未授權存取：缺少或無效的 ACCESS_TOKEN")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -204,7 +220,7 @@ def get_config():
         "custom_rune_prices": getattr(scanner, "custom_rune_prices", {})
     }
 
-@app.post("/api/config")
+@app.post("/api/config", dependencies=[Depends(verify_write_access)])
 def update_config(cfg: ConfigRequest):
     need_rescan = (cfg.server is not None and cfg.server != scanner.server_key) or \
                   (cfg.price_basis is not None and cfg.price_basis != scanner.price_basis)
@@ -232,164 +248,7 @@ def update_config(cfg: ConfigRequest):
     if need_rescan:
         scanner.run_full_scan()
     elif scanner.materials_cache and scanner.equipment_cache:
-        # 重新計算成本與利潤
-        effective_tax = (scanner.tax + scanner.order_fee) if scanner.sell_mode == "order" else scanner.tax
-        fee_factor = 1.0 - effective_tax
-        q_calc = calculate_quality_chances(scanner.inner_spec, scanner.outer_spec, scanner.food, False)
-        q_chances = q_calc["chances"]
-        
-        for eq in scanner.equipment_cache:
-            raw = eq["raw_cost"]
-            c_nf = int(round(raw * (1.0 - scanner.rrr_no_focus))) if raw > 0 else 0
-            c_f = int(round(raw * (1.0 - scanner.rrr_focus))) if raw > 0 else 0
-            eq["cost_no_focus"] = c_nf
-            eq["cost_focus"] = c_f
-            
-            # 更新批量期望價
-            eq["expected_craft_price"] = int(round(
-                eq.get("eff_normal", 0) * q_chances[1] +
-                eq.get("eff_good", 0) * q_chances[2] +
-                eq.get("eff_outstanding", 0) * q_chances[3] +
-                eq.get("eff_excellent", 0) * q_chances[4] +
-                eq.get("eff_masterpiece", 0) * q_chances[5]
-            ))
-            
-            c_max = eq.get("compat_max_price", 0)
-            c_7d = eq.get("common_7d_avg", 0)
-            
-            # 穩健掛單價與保本計算 (掛單扣 6.5% 稅費後不可低於成本)
-            order_fee_factor = 1.0 - (scanner.tax + scanner.order_fee)
-            base_ord = max(c_max, c_7d) if (c_max > 0 or c_7d > 0) else 0
-            breakeven_ord = int(round(c_nf / order_fee_factor)) if (c_nf > 0 and order_fee_factor > 0) else 0
-            order_sell_price = max(base_ord, breakeven_ord) if base_ord > 0 else breakeven_ord
-
-            eq["instant_sell_price"] = c_max
-            eq["order_sell_price"] = order_sell_price
-            
-            # 依銷售模式取基準價 (掛單模式以穩健掛單價為準，即時模式優先向下相容價，無單時自動回退週均價保底)
-            price_is_history = False
-            if scanner.sell_mode == "order":
-                bm = order_sell_price
-            else:
-                if c_max > 0:
-                    bm = c_max
-                elif c_7d > 0:
-                    bm = c_7d
-                    price_is_history = True
-                elif eq.get("common_max_price", 0) > 0:
-                    bm = eq.get("common_max_price", 0)
-                else:
-                    bm = 0
-                
-            p_nf = int(round(bm * fee_factor - c_nf)) if bm > 0 and c_nf > 0 else 0
-            p_f = int(round(bm * fee_factor - c_f)) if bm > 0 and c_f > 0 else 0
-            eq["profit_no_focus"] = p_nf
-            eq["profit_focus"] = p_f
-            eq["roi_no_focus"] = round((p_nf / c_nf) * 100, 1) if c_nf > 0 and bm > 0 else 0.0
-            eq["roi_focus"] = round((p_f / c_f) * 100, 1) if c_f > 0 and bm > 0 else 0.0
-            daily_vol = eq.get("daily_avg_vol", 0.0)
-            
-            unit_sub = eq.get("journal", {}).get("market_subsidy", 0) if scanner.journal_mode != "off" else 0
-            net_u_prof = p_nf + unit_sub
-
-            # 重新計算安全批量 (階梯比例 + 上限封頂)
-            safe_qty = scanner.calculate_safe_batch(daily_vol)
-            eq["safe_batch_qty"] = safe_qty
-            
-            # 單批安全利潤與穩健日潛力
-            safe_profit = int(round(net_u_prof * safe_qty)) if net_u_prof > 0 else 0
-            eq["safe_batch_profit"] = safe_profit
-            eq["realistic_daily_potential"] = safe_profit * 2
-            # 每日理論極限利潤 = 單件實質淨利 × 日均銷量
-            daily_pot = int(round(net_u_prof * daily_vol)) if net_u_prof > 0 and daily_vol > 0 else 0
-            eq["daily_profit_potential"] = daily_pot
-            eq["price_is_history"] = price_is_history
-            eq["weekly_unit_profit_nf"] = int(round(c_7d * fee_factor - c_nf + unit_sub)) if c_7d > 0 and c_nf > 0 else 0
-
-            # 重新計算專注效率 (銀/點)
-            f_cost = get_item_focus_cost(eq["tier"], eq.get("recipe", {}), scanner.inner_spec, scanner.outer_spec)
-            eq["focus_cost"] = f_cost
-            marg = p_f - p_nf
-            eq["silver_per_focus"] = round(marg / f_cost, 1) if (f_cost > 0 and marg > 0) else 0.0
-            
-            if c_max > 0 and c_7d > 0:
-                b_ratio = round((c_max - c_7d) / float(c_7d), 3)
-                eq["bubble_ratio"] = b_ratio
-                if b_ratio >= scanner.bubble_threshold:
-                    pct_val = int(round(b_ratio * 100))
-                    eq["bubble_risk"] = "high_risk"
-                    eq["bubble_badge"] = f"⚠️ 暴漲 +{pct_val}%"
-                    eq["rec_instant_qty"] = min(safe_qty, 2)
-                    eq["rec_order_qty"] = max(0, safe_qty - eq["rec_instant_qty"])
-                    eq["bubble_tip"] = f"即時買單 ({c_max:,} 銀) 遠高於 7 天均價 ({c_7d:,} 銀)！黑市頂部買單量通常極少。建議即時砸單 {eq['rec_instant_qty']} 件吃頂部現折，其餘 {eq['rec_order_qty']} 件以穩健價 ({order_sell_price:,} 銀) 掛單出貨，切勿盲目大批量直接砸單！"
-                elif b_ratio <= -0.15:
-                    pct_val = int(round(b_ratio * 100))
-                    eq["bubble_risk"] = "trough"
-                    eq["bubble_badge"] = f"💎 買單低谷 {pct_val}%"
-                    eq["rec_instant_qty"] = safe_qty
-                    eq["rec_order_qty"] = safe_qty
-                    eq["bubble_tip"] = f"當前買單 ({c_max:,} 銀) 低於 7 天均價 ({c_7d:,} 銀)，黑市目前吸收價偏低，建議以穩健價 ({order_sell_price:,} 銀) 掛單出貨等待 NPC 買價回升。"
-                else:
-                    eq["bubble_risk"] = "stable"
-                    eq["bubble_badge"] = "🟢 價格穩健"
-                    eq["rec_instant_qty"] = safe_qty
-                    eq["rec_order_qty"] = safe_qty
-                    eq["bubble_tip"] = "即時買單與一週均價相當吻合，流動性消化正常，適宜依安全批量穩定出貨。"
-            else:
-                eq["rec_instant_qty"] = safe_qty
-                eq["rec_order_qty"] = safe_qty
-            
-            if bm == 0:
-                eq["status"] = "無收單"
-            elif p_nf > 0:
-                eq["status"] = "週均可賺" if price_is_history else "無專注可賺"
-            elif p_f > 0:
-                eq["status"] = "下專注才賺"
-            else:
-                eq["status"] = "虧損"
-
-            # 重新計算皇家城市製造指標
-            r_raw = eq.get("royal_raw_cost", 0)
-            r_rrr_nf = eq.get("royal_rrr_no_focus", 0.248)
-            r_rrr_f = eq.get("royal_rrr_focus", 0.479)
-            r_c_nf = int(round(r_raw * (1.0 - r_rrr_nf))) if r_raw > 0 else 0
-            r_c_f = int(round(r_raw * (1.0 - r_rrr_f))) if r_raw > 0 else 0
-            eq["royal_cost_no_focus"] = r_c_nf
-            eq["royal_cost_focus"] = r_c_f
-
-            r_p_nf = int(round(bm * fee_factor - r_c_nf)) if bm > 0 and r_c_nf > 0 else 0
-            r_p_f = int(round(bm * fee_factor - r_c_f)) if bm > 0 and r_c_f > 0 else 0
-            eq["royal_profit_no_focus"] = r_p_nf
-            eq["royal_profit_focus"] = r_p_f
-            eq["royal_roi_no_focus"] = round((r_p_nf / r_c_nf) * 100, 1) if r_c_nf > 0 and bm > 0 else 0.0
-            eq["royal_roi_focus"] = round((r_p_f / r_c_f) * 100, 1) if r_c_f > 0 and bm > 0 else 0.0
-
-            extra_nf = r_p_nf - p_nf
-            eq["extra_profit_no_focus"] = extra_nf
-            eq["extra_profit_focus"] = r_p_f - p_f
-            c_saving = c_nf - r_c_nf
-            eq["cost_saving_silver"] = c_saving
-            eq["cost_saving_pct"] = round((c_saving / c_nf) * 100, 1) if c_nf > 0 and c_saving > 0 else 0.0
-            eq["profit_boost_pct"] = round((extra_nf / abs(p_nf)) * 100, 1) if p_nf != 0 else (100.0 if r_p_nf > 0 else 0.0)
-
-            unit_subsidy = eq.get("journal", {}).get("market_subsidy", 0) if scanner.journal_mode != "off" else 0
-            # 皇家安全批量利潤與穩健日收
-            r_safe_profit = int(round((r_p_nf + unit_subsidy) * safe_qty)) if (r_p_nf + unit_subsidy) > 0 else 0
-            eq["royal_safe_batch_profit"] = r_safe_profit
-            eq["royal_realistic_potential"] = r_safe_profit * 2
-            # 皇家每日理論極限總利潤 = 皇家單件淨利 × 黑市日均銷量
-            r_daily_pot = int(round((r_p_nf + unit_subsidy) * daily_vol)) if (r_p_nf + unit_subsidy) > 0 and daily_vol > 0 else 0
-            eq["royal_daily_potential"] = r_daily_pot
-            eq["royal_weekly_unit_profit_nf"] = int(round(c_7d * fee_factor - r_c_nf + unit_subsidy)) if c_7d > 0 and r_c_nf > 0 else 0
-
-            if bm == 0:
-                eq["royal_status"] = "無收單"
-            elif r_p_nf > 0:
-                eq["royal_status"] = "週均可賺" if price_is_history else "無專注可賺"
-            elif r_p_f > 0:
-                eq["royal_status"] = "下專注才賺"
-            else:
-                eq["royal_status"] = "虧損"
+        scanner.recalculate_all_equipments()
 
     return {"success": True, "config": get_config()}
 
@@ -414,21 +273,21 @@ def get_materials():
 def get_ledger():
     return ledger_manager.get_ledger_records()
 
-@app.post("/api/ledger")
+@app.post("/api/ledger", dependencies=[Depends(verify_write_access)])
 def add_ledger(rec: LedgerRequest):
     success = ledger_manager.add_ledger_record(rec.model_dump())
     if not success:
         raise HTTPException(status_code=500, detail="寫入記帳本失敗，請確認檔案未被鎖定")
     return {"success": True, "data": ledger_manager.get_ledger_records()}
 
-@app.delete("/api/ledger/{record_id}")
+@app.delete("/api/ledger/{record_id}", dependencies=[Depends(verify_write_access)])
 def delete_ledger(record_id: int):
     success = ledger_manager.delete_ledger_record(record_id)
     if not success:
         raise HTTPException(status_code=500, detail="刪除記錄失敗")
     return {"success": True, "data": ledger_manager.get_ledger_records()}
 
-@app.post("/api/ledger/restore")
+@app.post("/api/ledger/restore", dependencies=[Depends(verify_write_access)])
 def restore_ledger(records: List[Dict[str, Any]]):
     """從客戶端備份全量還原記帳本 (防止 Render 休眠重啟後紀錄丟失)"""
     success = ledger_manager.restore_ledger_records(records)
@@ -462,7 +321,7 @@ def get_specs():
     """取得持久化儲存之專精設定 (data/specs.json)"""
     return load_saved_specs()
 
-@app.post("/api/specs")
+@app.post("/api/specs", dependencies=[Depends(verify_write_access)])
 def save_specs(req: SpecsRequest):
     """保存使用者專精程度至檔案 (data/specs.json) 以免遺失"""
     data = req.model_dump()
@@ -474,10 +333,17 @@ def save_specs(req: SpecsRequest):
         scanner.inner_spec = req.inner_spec
     if req.outer_spec is not None:
         scanner.outer_spec = req.outer_spec
+    if req.item_specs is not None:
+        scanner.item_specs = req.item_specs
+    if req.mastery_specs is not None:
+        scanner.mastery_specs = req.mastery_specs
     if req.food_type is not None:
         scanner.food = req.food_type
     if req.rune_custom_prices is not None:
         scanner.custom_rune_prices = req.rune_custom_prices
+
+    if scanner.equipment_cache:
+        scanner.recalculate_all_equipments()
         
     return {"success": True, "message": "專精配置已成功儲存至 data/specs.json", "data": data}
 
@@ -500,9 +366,10 @@ def post_market_depth(req: MarketDepthRequest):
     server = req.server or scanner.server_key
     loc = unquote(req.location or "Caerleon").strip()
     if req.force_refresh:
-        for item in req.items:
-            scanner.orderbook_cache.pop((server, loc, item.api_id), None)
-            scanner.orderbook_cache.pop((server, req.location, item.api_id), None)
+        with scanner._cache_lock:
+            for item in req.items:
+                scanner.orderbook_cache.pop((server, loc, item.api_id), None)
+                scanner.orderbook_cache.pop((server, req.location, item.api_id), None)
             
     items_data = [
         {

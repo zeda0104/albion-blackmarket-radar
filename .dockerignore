@@ -1,0 +1,20 @@
+.git/
+__pycache__/
+*.py[cod]
+archive/
+cloudflared.exe
+*.exe
+Albion Data Client/
+debug_data/
+scratch/
+*.log
+*.log.*
+check_*
+test_*
+find_*
+print_*
+inspect_*
+temp_*
+graphify-out/cache/
+.agents/
+tests/

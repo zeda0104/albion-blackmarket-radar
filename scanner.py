@@ -7,7 +7,10 @@ Albion Online 黑市製造利潤掃描引擎
 import os
 import json
 import time
+import threading
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import concurrent.futures
 from urllib.parse import unquote, quote
 from datetime import datetime, timezone
@@ -74,12 +77,32 @@ class MarketScanner:
         self.journal_mode = "laborer" # 'laborer' (工人資源產出) 或 'sell' (日誌市價折現) 或 'off'
         self.inner_spec = 100         # 內圈母節點專精 (0~100)
         self.outer_spec = 100         # 外圈單品專精 (0~100)
+        self.item_specs: Dict[str, int] = {}
+        self.mastery_specs: Dict[str, int] = {}
         self.food = "kraken"          # 'kraken' (+200 阿瓦隆海怪沙拉)
         self.safe_batch_pct = 0.15    # 安全批量基準比例
         self.safe_batch_cap = 25      # 安全批量單品上限封頂 (預設 25 件，防範爆倉賣不完)
         self.bubble_threshold = 0.35  # 暴漲 / 泡泡 / 壓單風險警示門檻 (+35%)
         self.royal_batch_qty = 100    # 皇家製造自訂快捷批量數量 (預設 100 件)
         
+        # 執行緒安全鎖與共用 HTTP Session（含連線池與 429/5xx 自動退避重試）
+        self._scan_lock = threading.Lock()
+        self._cache_lock = threading.RLock()
+        self.session = requests.Session()
+        self.session.headers.update({'User-Agent': 'AlbionRadar/2.0'})
+        _adapter = HTTPAdapter(
+            pool_connections=16,
+            pool_maxsize=16,
+            max_retries=Retry(
+                total=2,
+                backoff_factor=0.5,
+                status_forcelist=[429, 500, 502, 503, 504],
+                allowed_methods=["GET"],
+            ),
+        )
+        self.session.mount("https://", _adapter)
+        self.session.mount("http://", _adapter)
+
         # 快取
         self.last_scan_time: Optional[float] = None
         self.materials_cache: List[Dict[str, Any]] = []
@@ -92,6 +115,22 @@ class MarketScanner:
 
         # 啟動時自動載入本地持久化儲存的跨城材料行情 (免得下次開啟時忘記)
         self.load_materials_cache()
+
+    def _http_get(self, url: str, timeout: int = 12):
+        """使用共用 Session 發起 GET 請求（含連線重用與 429/5xx 重試）"""
+        return self.session.get(url, timeout=timeout)
+
+    def _prune_orderbook_cache(self, now: float, ttl: float = 300.0):
+        """當訂單簿快取超過 500 筆時清理過期項目，避免長期運行記憶體膨脹"""
+        with self._cache_lock:
+            if len(self.orderbook_cache) <= 500:
+                return
+            expired_keys = [
+                k for k, v in self.orderbook_cache.items()
+                if now - v.get("timestamp", 0) > ttl
+            ]
+            for k in expired_keys:
+                self.orderbook_cache.pop(k, None)
 
     def load_materials_cache(self) -> List[Dict[str, Any]]:
         """從本地 data/materials_cache.json 載入跨城材料歷史行情，並即時重算時效性"""
@@ -221,7 +260,7 @@ class MarketScanner:
             ids_str = ",".join(chunk)
             url = f"{self.base_url}/prices/{ids_str}?locations={locations_str}&qualities=1"
             try:
-                resp = requests.get(url, headers=headers, timeout=12)
+                resp = self._http_get(url, timeout=12)
                 if resp.status_code == 200:
                     for item in resp.json():
                         item_id = item.get("item_id")
@@ -243,18 +282,19 @@ class MarketScanner:
             now_ts = time.time()
             for ch in [all_ids[i:i + 50] for i in range(0, len(all_ids), 50)]:
                 caer_ob_url = f"{self.base_url}/orderbook/{','.join(ch)}?locations=Caerleon&qualities=1"
-                ob_resp = requests.get(caer_ob_url, headers=headers, timeout=12)
+                ob_resp = self._http_get(caer_ob_url, timeout=12)
                 if ob_resp.status_code == 200:
                     for entry in ob_resp.json():
                         eid = entry.get("item_id")
                         sells = entry.get("sell", [])
                         buys = entry.get("buy", [])
                         ck = (self.server_key, "Caerleon", eid)
-                        self.orderbook_cache[ck] = {
-                            "timestamp": now_ts,
-                            "sell": sells,
-                            "buy": buys
-                        }
+                        with self._cache_lock:
+                            self.orderbook_cache[ck] = {
+                                "timestamp": now_ts,
+                                "sell": sells,
+                                "buy": buys
+                            }
                         caer_depth_map[eid] = sells
         except Exception as e:
             print(f"[警告] 抓取紅城原料訂單簿失敗: {e}")
@@ -272,7 +312,7 @@ class MarketScanner:
                 return city, {}
             u = f"{self.base_url}/orderbook/{','.join(ids)}?locations={quote(city)}&qualities=1"
             try:
-                r = requests.get(u, headers=headers, timeout=12)
+                r = self._http_get(u, timeout=12)
                 if r.status_code == 200:
                     c_map = {}
                     now_ts = time.time()
@@ -281,11 +321,12 @@ class MarketScanner:
                         sells = entry.get("sell", [])
                         buys = entry.get("buy", [])
                         ck = (self.server_key, city, eid)
-                        self.orderbook_cache[ck] = {
-                            "timestamp": now_ts,
-                            "sell": sells,
-                            "buy": buys
-                        }
+                        with self._cache_lock:
+                            self.orderbook_cache[ck] = {
+                                "timestamp": now_ts,
+                                "sell": sells,
+                                "buy": buys
+                            }
                         c_map[eid] = sells
                     return city, c_map
             except Exception as e:
@@ -298,6 +339,8 @@ class MarketScanner:
                 c_name, c_sells = fut.result()
                 for eid, sells in c_sells.items():
                     refining_depth_map[(c_name, eid)] = sells
+
+        self._prune_orderbook_cache(time.time())
 
         # 建立本地已持久化之歷史行情對照 (若本次 API 無資料，自動平滑繼承歷史價格，避免丟失)
         old_cache_map = {}
@@ -478,7 +521,7 @@ class MarketScanner:
         url = f"{self.base_url}/prices/{','.join(ids)}?locations=Caerleon"
         prices = {}
         try:
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = self._http_get(url, timeout=10)
             if resp.status_code == 200:
                 for item in resp.json():
                     iid = item.get("item_id")
@@ -515,7 +558,7 @@ class MarketScanner:
         }
         
         try:
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = self._http_get(url, timeout=10)
             if resp.status_code == 200:
                 for item in resp.json():
                     iid = item.get("item_id", "")
@@ -557,7 +600,7 @@ class MarketScanner:
             ids_str = ",".join(chunk)
             url = f"{self.base_url}/prices/{ids_str}?locations=Black%20Market"
             try:
-                resp = requests.get(url, headers=headers, timeout=15)
+                resp = self._http_get(url, timeout=15)
                 if resp.status_code == 200:
                     return resp.json()
             except Exception as e:
@@ -601,7 +644,7 @@ class MarketScanner:
             ids_str = ",".join(chunk)
             url = f"{self.base_url}/history/{ids_str}?locations=Black%20Market&time-scale=24"
             try:
-                resp = requests.get(url, headers=headers, timeout=15)
+                resp = self._http_get(url, timeout=15)
                 if resp.status_code == 200:
                     return resp.json()
             except Exception as e:
@@ -670,6 +713,8 @@ class MarketScanner:
         return results
 
     def run_full_scan(self) -> Dict[str, Any]:
+        if not self._scan_lock.acquire(blocking=False):
+            return {"success": False, "message": "正在更新中，請稍候..."}
         self.is_scanning = True
         self.scan_progress = "正在並發抓取材料行情、黑市即時買單與一週歷史深度..."
         t_start = time.time()
@@ -1115,7 +1160,17 @@ class MarketScanner:
                     rec_order_qty = safe_batch_qty
 
                 # ================== 6. 專注效率與邊際銀/點 ==================
-                focus_cost = get_item_focus_cost(tier, recipe, self.inner_spec, self.outer_spec)
+                m_spec = self.mastery_specs.get(eq["subcat"], self.inner_spec)
+                i_spec = self.item_specs.get(eq["base_id"], self.outer_spec)
+                focus_cost = get_item_focus_cost(
+                    tier,
+                    recipe,
+                    mastery_spec=m_spec,
+                    item_spec=i_spec,
+                    subcat=eq["subcat"],
+                    cat=eq["cat"],
+                    item_specs_map=self.item_specs,
+                )
                 marginal_profit = profit_focus - profit_no_focus
                 silver_per_focus = round(marginal_profit / focus_cost, 1) if (focus_cost > 0 and marginal_profit > 0) else 0.0
 
@@ -1234,10 +1289,12 @@ class MarketScanner:
                 })
 
             materials_list = list(mat_dict.values())
-            self.materials_cache = materials_list
-            self.equipment_cache = processed_equipments
-            self.last_scan_time = time.time()
-            elapsed = time.time() - t_start
+            now_done = time.time()
+            with self._cache_lock:
+                self.materials_cache = materials_list
+                self.equipment_cache = processed_equipments
+                self.last_scan_time = now_done
+            elapsed = now_done - t_start
             self.scan_progress = f"更新完成 (耗時 {elapsed:.2f} 秒，共 {len(processed_equipments)} 件裝備)"
             
             return {
@@ -1254,6 +1311,230 @@ class MarketScanner:
             return {"success": False, "error": str(e)}
         finally:
             self.is_scanning = False
+            self._scan_lock.release()
+
+    def recalculate_equipment_metrics(self, eq: Dict[str, Any], q_chances: Optional[Dict[int, float]] = None) -> Dict[str, Any]:
+        """依據目前掃描器設定重新計算單件裝備的成本、利潤、安全批量、泡沫風險、專注效率與皇家指標"""
+        if q_chances is None:
+            q_chances = calculate_quality_chances(self.inner_spec, self.outer_spec, self.food, False)["chances"]
+
+        effective_tax = (self.tax + self.order_fee) if self.sell_mode == "order" else self.tax
+        fee_factor = 1.0 - effective_tax
+
+        raw = eq.get("raw_cost", 0)
+        direct_nf = int(round(raw * (1.0 - self.rrr_no_focus))) if raw > 0 else 0
+        direct_f = int(round(raw * (1.0 - self.rrr_focus))) if raw > 0 else 0
+
+        re_info = eq.get("rune_enchant")
+        if isinstance(re_info, dict) and re_info.get("applicable") and re_info.get("flat_raw_cost", 0) > 0:
+            flat_raw = re_info["flat_raw_cost"]
+            total_rune = re_info.get("total_rune_cost", 0)
+            flat_nf = int(round(flat_raw * (1.0 - self.rrr_no_focus)))
+            flat_f = int(round(flat_raw * (1.0 - self.rrr_focus)))
+            ench_nf = flat_nf + total_rune
+            ench_f = flat_f + total_rune
+            is_cheaper = (ench_nf < direct_nf) if direct_nf > 0 else True
+            re_info["direct_cost_no_focus"] = direct_nf
+            re_info["direct_cost_focus"] = direct_f
+            re_info["flat_cost_no_focus"] = flat_nf
+            re_info["flat_cost_focus"] = flat_f
+            re_info["enchant_cost_no_focus"] = ench_nf
+            re_info["enchant_cost_focus"] = ench_f
+            re_info["is_cheaper"] = is_cheaper
+            re_info["saved_silver"] = max(0, direct_nf - ench_nf) if is_cheaper else 0
+            c_nf = ench_nf if (is_cheaper and ench_nf > 0) else direct_nf
+            c_f = ench_f if (is_cheaper and ench_nf > 0) else direct_f
+        else:
+            c_nf = direct_nf
+            c_f = direct_f
+
+        eq["cost_no_focus"] = c_nf
+        eq["cost_focus"] = c_f
+
+        # 更新批量期望價
+        eq["expected_craft_price"] = int(round(
+            eq.get("eff_normal", 0) * q_chances[1] +
+            eq.get("eff_good", 0) * q_chances[2] +
+            eq.get("eff_outstanding", 0) * q_chances[3] +
+            eq.get("eff_excellent", 0) * q_chances[4] +
+            eq.get("eff_masterpiece", 0) * q_chances[5]
+        ))
+
+        c_max = eq.get("compat_max_price", 0)
+        c_7d = eq.get("common_7d_avg", 0)
+
+        # 穩健掛單價與保本計算 (掛單扣 6.5% 稅費後不可低於成本)
+        order_fee_factor = 1.0 - (self.tax + self.order_fee)
+        base_ord = max(c_max, c_7d) if (c_max > 0 or c_7d > 0) else 0
+        breakeven_ord = int(round(c_nf / order_fee_factor)) if (c_nf > 0 and order_fee_factor > 0) else 0
+        order_sell_price = max(base_ord, breakeven_ord) if base_ord > 0 else breakeven_ord
+
+        eq["instant_sell_price"] = c_max
+        eq["order_sell_price"] = order_sell_price
+
+        price_is_history = False
+        if self.sell_mode == "order":
+            bm = order_sell_price
+        else:
+            if c_max > 0:
+                bm = c_max
+            elif c_7d > 0:
+                bm = c_7d
+                price_is_history = True
+            elif eq.get("common_max_price", 0) > 0:
+                bm = eq.get("common_max_price", 0)
+            else:
+                bm = 0
+
+        p_nf = int(round(bm * fee_factor - c_nf)) if bm > 0 and c_nf > 0 else 0
+        p_f = int(round(bm * fee_factor - c_f)) if bm > 0 and c_f > 0 else 0
+        eq["profit_no_focus"] = p_nf
+        eq["profit_focus"] = p_f
+        eq["roi_no_focus"] = round((p_nf / c_nf) * 100, 1) if c_nf > 0 and bm > 0 else 0.0
+        eq["roi_focus"] = round((p_f / c_f) * 100, 1) if c_f > 0 and bm > 0 else 0.0
+        daily_vol = eq.get("daily_avg_vol", 0.0)
+
+        unit_sub = eq.get("journal", {}).get("market_subsidy", 0) if self.journal_mode != "off" else 0
+        net_u_prof = p_nf + unit_sub
+
+        # 重新計算安全批量 (階梯比例 + 上限封頂)
+        safe_qty = self.calculate_safe_batch(daily_vol)
+        eq["safe_batch_qty"] = safe_qty
+
+        # 單批安全利潤與穩健日潛力
+        safe_profit = int(round(net_u_prof * safe_qty)) if net_u_prof > 0 else 0
+        eq["safe_batch_profit"] = safe_profit
+        eq["realistic_daily_potential"] = safe_profit * 2
+        daily_pot = int(round(net_u_prof * daily_vol)) if net_u_prof > 0 and daily_vol > 0 else 0
+        eq["daily_profit_potential"] = daily_pot
+        eq["price_is_history"] = price_is_history
+        eq["weekly_unit_profit_nf"] = int(round(c_7d * fee_factor - c_nf + unit_sub)) if c_7d > 0 and c_nf > 0 else 0
+
+        # 重新計算專注效率 (銀/點)，含同系互助專精 FCE
+        m_spec = self.mastery_specs.get(eq.get("subcat"), self.inner_spec)
+        i_spec = self.item_specs.get(eq.get("base_id"), self.outer_spec)
+        f_cost = get_item_focus_cost(
+            eq["tier"],
+            eq.get("recipe", {}),
+            mastery_spec=m_spec,
+            item_spec=i_spec,
+            subcat=eq.get("subcat"),
+            cat=eq.get("cat"),
+            item_specs_map=self.item_specs,
+        )
+        eq["focus_cost"] = f_cost
+        marg = p_f - p_nf
+        eq["silver_per_focus"] = round(marg / f_cost, 1) if (f_cost > 0 and marg > 0) else 0.0
+
+        if c_max > 0 and c_7d > 0:
+            b_ratio = round((c_max - c_7d) / float(c_7d), 3)
+            eq["bubble_ratio"] = b_ratio
+            if b_ratio >= self.bubble_threshold:
+                pct_val = int(round(b_ratio * 100))
+                eq["bubble_risk"] = "high_risk"
+                eq["bubble_badge"] = f"⚠️ 暴漲 +{pct_val}%"
+                eq["rec_instant_qty"] = min(safe_qty, 2)
+                eq["rec_order_qty"] = max(0, safe_qty - eq["rec_instant_qty"])
+                eq["bubble_tip"] = f"即時買單 ({c_max:,} 銀) 遠高於 7 天均價 ({c_7d:,} 銀)！黑市頂部買單量通常極少。建議即時砸單 {eq['rec_instant_qty']} 件吃頂部現折，其餘 {eq['rec_order_qty']} 件以穩健價 ({order_sell_price:,} 銀) 掛單出貨，切勿盲目大批量直接砸單！"
+            elif b_ratio <= -0.15:
+                pct_val = int(round(b_ratio * 100))
+                eq["bubble_risk"] = "trough"
+                eq["bubble_badge"] = f"💎 買單低谷 {pct_val}%"
+                eq["rec_instant_qty"] = safe_qty
+                eq["rec_order_qty"] = safe_qty
+                eq["bubble_tip"] = f"當前買單 ({c_max:,} 銀) 低於 7 天均價 ({c_7d:,} 銀)，黑市目前吸收價偏低，建議以穩健價 ({order_sell_price:,} 銀) 掛單出貨等待 NPC 買價回升。"
+            else:
+                eq["bubble_risk"] = "stable"
+                eq["bubble_badge"] = "🟢 價格穩健"
+                eq["rec_instant_qty"] = safe_qty
+                eq["rec_order_qty"] = safe_qty
+                eq["bubble_tip"] = "即時買單與一週均價相當吻合，流動性消化正常，適宜依安全批量穩定出貨。"
+        else:
+            eq["rec_instant_qty"] = safe_qty
+            eq["rec_order_qty"] = safe_qty
+
+        if bm == 0:
+            eq["status"] = "無收單"
+        elif p_nf > 0:
+            eq["status"] = "週均可賺" if price_is_history else "無專注可賺"
+        elif p_f > 0:
+            eq["status"] = "下專注才賺"
+        else:
+            eq["status"] = "虧損"
+
+        # 重新計算皇家城市製造指標
+        r_raw = eq.get("royal_raw_cost", 0)
+        r_rrr_nf = eq.get("royal_rrr_no_focus", 0.248)
+        r_rrr_f = eq.get("royal_rrr_focus", 0.479)
+        r_direct_nf = int(round(r_raw * (1.0 - r_rrr_nf))) if r_raw > 0 else 0
+        r_direct_f = int(round(r_raw * (1.0 - r_rrr_f))) if r_raw > 0 else 0
+
+        if isinstance(re_info, dict) and re_info.get("applicable") and re_info.get("royal_flat_raw_cost", 0) > 0:
+            r_flat_raw = re_info["royal_flat_raw_cost"]
+            total_rune = re_info.get("total_rune_cost", 0)
+            r_flat_nf = int(round(r_flat_raw * (1.0 - r_rrr_nf)))
+            r_flat_f = int(round(r_flat_raw * (1.0 - r_rrr_f)))
+            r_ench_nf = r_flat_nf + total_rune
+            r_ench_f = r_flat_f + total_rune
+            r_is_cheaper = (r_ench_nf < r_direct_nf) if r_direct_nf > 0 else True
+            re_info["royal_direct_cost_no_focus"] = r_direct_nf
+            re_info["royal_direct_cost_focus"] = r_direct_f
+            re_info["royal_flat_cost_no_focus"] = r_flat_nf
+            re_info["royal_flat_cost_focus"] = r_flat_f
+            re_info["royal_enchant_cost_no_focus"] = r_ench_nf
+            re_info["royal_enchant_cost_focus"] = r_ench_f
+            re_info["royal_is_cheaper"] = r_is_cheaper
+            re_info["royal_saved_silver"] = max(0, r_direct_nf - r_ench_nf) if r_is_cheaper else 0
+            r_c_nf = r_ench_nf if (r_is_cheaper and r_ench_nf > 0) else r_direct_nf
+            r_c_f = r_ench_f if (r_is_cheaper and r_ench_nf > 0) else r_direct_f
+        else:
+            r_c_nf = r_direct_nf
+            r_c_f = r_direct_f
+
+        eq["royal_cost_no_focus"] = r_c_nf
+        eq["royal_cost_focus"] = r_c_f
+
+        r_p_nf = int(round(bm * fee_factor - r_c_nf)) if bm > 0 and r_c_nf > 0 else 0
+        r_p_f = int(round(bm * fee_factor - r_c_f)) if bm > 0 and r_c_f > 0 else 0
+        eq["royal_profit_no_focus"] = r_p_nf
+        eq["royal_profit_focus"] = r_p_f
+        eq["royal_roi_no_focus"] = round((r_p_nf / r_c_nf) * 100, 1) if r_c_nf > 0 and bm > 0 else 0.0
+        eq["royal_roi_focus"] = round((r_p_f / r_c_f) * 100, 1) if r_c_f > 0 and bm > 0 else 0.0
+
+        extra_nf = r_p_nf - p_nf
+        eq["extra_profit_no_focus"] = extra_nf
+        eq["extra_profit_focus"] = r_p_f - p_f
+        c_saving = c_nf - r_c_nf
+        eq["cost_saving_silver"] = c_saving
+        eq["cost_saving_pct"] = round((c_saving / c_nf) * 100, 1) if c_nf > 0 and c_saving > 0 else 0.0
+        eq["profit_boost_pct"] = round((extra_nf / abs(p_nf)) * 100, 1) if p_nf != 0 else (100.0 if r_p_nf > 0 else 0.0)
+
+        r_safe_profit = int(round((r_p_nf + unit_sub) * safe_qty)) if (r_p_nf + unit_sub) > 0 else 0
+        eq["royal_safe_batch_profit"] = r_safe_profit
+        eq["royal_realistic_potential"] = r_safe_profit * 2
+        r_daily_pot = int(round((r_p_nf + unit_sub) * daily_vol)) if (r_p_nf + unit_sub) > 0 and daily_vol > 0 else 0
+        eq["royal_daily_potential"] = r_daily_pot
+        eq["royal_weekly_unit_profit_nf"] = int(round(c_7d * fee_factor - r_c_nf + unit_sub)) if c_7d > 0 and r_c_nf > 0 else 0
+
+        if bm == 0:
+            eq["royal_status"] = "無收單"
+        elif r_p_nf > 0:
+            eq["royal_status"] = "週均可賺" if price_is_history else "無專注可賺"
+        elif r_p_f > 0:
+            eq["royal_status"] = "下專注才賺"
+        else:
+            eq["royal_status"] = "虧損"
+
+        return eq
+
+    def recalculate_all_equipments(self) -> None:
+        """依據當前設定批次重算快取中所有裝備指標"""
+        with self._cache_lock:
+            if not self.equipment_cache:
+                return
+            q_chances = calculate_quality_chances(self.inner_spec, self.outer_spec, self.food, False)["chances"]
+            for eq in self.equipment_cache:
+                self.recalculate_equipment_metrics(eq, q_chances=q_chances)
 
     def fetch_market_depth(self, items: List[Dict[str, Any]], location: str = "Caerleon", server_key: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -1268,35 +1549,51 @@ class MarketScanner:
         
         # 1. 整理需要向 AODP 抓取訂單簿的 item_id (有快取且未過期 60 秒則重用)
         ids_to_fetch = []
-        for item in items:
-            api_id = item.get("api_id")
-            if not api_id:
-                continue
-            cache_key = (server, norm_location, api_id)
-            cached = self.orderbook_cache.get(cache_key) or self.orderbook_cache.get((server, location, api_id))
-            if not cached or (now - cached.get("timestamp", 0) > 60):
-                ids_to_fetch.append(api_id)
+        with self._cache_lock:
+            for item in items:
+                api_id = item.get("api_id")
+                if not api_id:
+                    continue
+                cache_key = (server, norm_location, api_id)
+                cached = self.orderbook_cache.get(cache_key) or self.orderbook_cache.get((server, location, api_id))
+                if not cached or (now - cached.get("timestamp", 0) > 60):
+                    ids_to_fetch.append(api_id)
                 
-        # 2. 批次調用 AODP API
+        # 2. 批次調用 AODP API（多批時並發抓取）
         if ids_to_fetch:
             chunk_size = 50
             chunks = [ids_to_fetch[i:i + chunk_size] for i in range(0, len(ids_to_fetch), chunk_size)]
-            for ch in chunks:
-                url = f"{base_url}/orderbook/{','.join(ch)}?locations={norm_location}&qualities=1"
+
+            def _fetch_ob_chunk(ch):
+                url = f"{base_url}/orderbook/{','.join(ch)}?locations={quote(norm_location)}&qualities=1"
                 try:
-                    resp = requests.get(url, headers=headers, timeout=12)
+                    resp = self._http_get(url, timeout=12)
                     if resp.status_code == 200:
-                        for entry in resp.json():
-                            eid = entry.get("item_id")
-                            eloc = unquote(entry.get("city", norm_location)).strip()
-                            cache_key = (server, eloc, eid)
-                            self.orderbook_cache[cache_key] = {
-                                "timestamp": now,
-                                "sell": entry.get("sell", []),
-                                "buy": entry.get("buy", [])
-                            }
+                        return resp.json()
                 except Exception as e:
                     print(f"[警告] 抓取訂單簿深度失敗: {e}")
+                return []
+
+            entries = []
+            if len(chunks) == 1:
+                entries = _fetch_ob_chunk(chunks[0])
+            else:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ob_exec:
+                    for res in ob_exec.map(_fetch_ob_chunk, chunks):
+                        if res:
+                            entries.extend(res)
+
+            with self._cache_lock:
+                for entry in entries:
+                    eid = entry.get("item_id")
+                    eloc = unquote(entry.get("city", norm_location)).strip()
+                    cache_key = (server, eloc, eid)
+                    self.orderbook_cache[cache_key] = {
+                        "timestamp": now,
+                        "sell": entry.get("sell", []),
+                        "buy": entry.get("buy", [])
+                    }
+            self._prune_orderbook_cache(now)
                     
         # 3. 逐品項精算深度與採購滑價
         results = {}
@@ -1309,7 +1606,8 @@ class MarketScanner:
             fallback_price = int(item.get("fallback_price", 0))
             
             cache_key = (server, norm_location, api_id)
-            order_data = self.orderbook_cache.get(cache_key) or self.orderbook_cache.get((server, location, api_id), {})
+            with self._cache_lock:
+                order_data = self.orderbook_cache.get(cache_key) or self.orderbook_cache.get((server, location, api_id), {})
             sell_orders = order_data.get("sell", [])
             buy_orders = order_data.get("buy", [])
             
