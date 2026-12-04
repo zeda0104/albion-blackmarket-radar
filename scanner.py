@@ -6,6 +6,7 @@ Albion Online 黑市製造利潤掃描引擎
 
 import os
 import json
+import math
 import time
 import threading
 import requests
@@ -81,7 +82,7 @@ class MarketScanner:
         self.mastery_specs: Dict[str, int] = {}
         self.food = "kraken"          # 'kraken' (+200 阿瓦隆海怪沙拉)
         self.safe_batch_pct = 0.15    # 安全批量基準比例
-        self.safe_batch_cap = 25      # 安全批量單品上限封頂 (預設 25 件，防範爆倉賣不完)
+        self.safe_batch_cap = 50      # 安全批量單品上限封頂 (預設 50 件，防範爆倉賣不完)
         self.bubble_threshold = 0.35  # 暴漲 / 泡泡 / 壓單風險警示門檻 (+35%)
         self.royal_batch_qty = 100    # 皇家製造自訂快捷批量數量 (預設 100 件)
         
@@ -227,23 +228,96 @@ class MarketScanner:
         if custom_rune_prices is not None:
             self.custom_rune_prices = custom_rune_prices
 
-    def calculate_safe_batch(self, daily_vol: float) -> int:
-        """依黑市真實消化量與日銷階梯計算安全批量，並加入上限封頂保護"""
-        if daily_vol <= 0:
+    def calculate_safe_batch(
+        self,
+        daily_vol: float,
+        unit_cost: int = 0,
+        unit_profit: int = 0,
+        craftable_qty: int = 0,
+        bubble_risk: str = "stable",
+    ) -> int:
+        """依黑市真實消化量、單次利潤門檻、資金風控與現貨深度計算防卡單安全批量"""
+        if daily_vol < 1.0:
             return 1
-        if daily_vol <= 20:
-            qty = int(round(daily_vol * 0.25))
-        elif daily_vol <= 100:
-            qty = int(round(daily_vol * 0.15))
-        elif daily_vol <= 500:
-            qty = int(round(daily_vol * 0.08))
+
+        pct = getattr(self, "safe_batch_pct", 0.15)
+        if daily_vol <= 100:
+            base_qty = daily_vol * pct
         else:
-            qty = int(round(daily_vol * 0.02))
-        
-        qty = max(1, qty)
-        if hasattr(self, 'safe_batch_cap') and self.safe_batch_cap > 0:
+            base_qty = 100.0 * pct + math.sqrt((daily_vol - 100.0) * 100.0) * pct * 0.5
+
+        anti_stuck_cap = max(1, int(math.floor(daily_vol * 0.25)))
+        qty = max(1, int(round(base_qty)))
+
+        TARGET_BATCH_PROFIT = 50000
+        if unit_profit > 0 and qty * unit_profit < TARGET_BATCH_PROFIT:
+            profit_need = math.ceil(TARGET_BATCH_PROFIT / unit_profit)
+            qty = min(max(qty, profit_need), anti_stuck_cap)
+
+        if unit_cost > 0:
+            capital_cap = max(1, int(1_500_000 // unit_cost))
+            qty = min(qty, capital_cap)
+
+        if craftable_qty > 0:
+            qty = min(qty, int(craftable_qty))
+
+        if bubble_risk == "high_risk":
+            qty = max(1, qty // 2)
+
+        if hasattr(self, "safe_batch_cap") and self.safe_batch_cap > 0:
             qty = min(qty, self.safe_batch_cap)
-        return qty
+
+        return max(1, int(qty))
+
+    def _evaluate_bubble_and_trough(
+        self,
+        compat_max_price: int,
+        common_7d_avg: int,
+        recent_avg_price: int,
+        recent_vol: int,
+        order_sell_price: int,
+    ) -> Dict[str, Any]:
+        """分軌評估暴漲泡沫 (即時買單 vs 7日均價) 與真實成交低谷 (近1~2日實際成交 vs 7日均價)"""
+        live_ratio = round((compat_max_price - common_7d_avg) / float(common_7d_avg), 3) if (compat_max_price > 0 and common_7d_avg > 0) else 0.0
+        trough_ratio = round((recent_avg_price - common_7d_avg) / float(common_7d_avg), 3) if (recent_avg_price > 0 and common_7d_avg > 0) else 0.0
+
+        if compat_max_price > 0 and common_7d_avg > 0 and live_ratio >= self.bubble_threshold:
+            pct_val = int(round(live_ratio * 100))
+            return {
+                "bubble_risk": "high_risk",
+                "bubble_ratio": live_ratio,
+                "trough_ratio": trough_ratio,
+                "bubble_badge": f"⚠️ 暴漲 +{pct_val}%",
+                "bubble_tip": "",
+            }
+        if recent_avg_price > 0 and common_7d_avg > 0 and trough_ratio <= -0.15:
+            pct_val = int(round(trough_ratio * 100))
+            return {
+                "bubble_risk": "trough",
+                "bubble_ratio": trough_ratio,
+                "trough_ratio": trough_ratio,
+                "bubble_badge": f"💎 成交低谷 {pct_val}%",
+                "bubble_tip": (
+                    f"近 1~2 日實際成交均價 ({recent_avg_price:,} 銀，量 {recent_vol} 件) "
+                    f"低於 7 天成交均價 ({common_7d_avg:,} 銀) {abs(pct_val)}%，屬於真實成交低谷；"
+                    f"建議以穩健價 ({order_sell_price:,} 銀) 掛單等待回溫。"
+                ),
+            }
+        if compat_max_price > 0 and common_7d_avg == 0:
+            return {
+                "bubble_risk": "low_history",
+                "bubble_ratio": 0.0,
+                "trough_ratio": trough_ratio,
+                "bubble_badge": "🆕 歷史單少",
+                "bubble_tip": "此商品過去一週黑市成交量極少，建議小批量試水溫。",
+            }
+        return {
+            "bubble_risk": "stable",
+            "bubble_ratio": trough_ratio if (recent_avg_price > 0 and common_7d_avg > 0) else live_ratio,
+            "trough_ratio": trough_ratio,
+            "bubble_badge": "🟢 價格穩健",
+            "bubble_tip": "近期成交與一週均價相當吻合，流動性消化正常，適宜依安全批量穩定出貨。",
+        }
 
     def fetch_materials(self) -> Dict[tuple, Dict[str, Any]]:
         mat_map = get_all_material_ids()
@@ -472,13 +546,103 @@ class MarketScanner:
         self.save_materials_cache(materials_list)
         return structured_materials
 
+    def _compute_equipment_materials(self, recipe: Dict[str, int], tier: str, mat_dict: Dict[tuple, Dict[str, Any]]) -> Dict[str, Any]:
+        """從最新材料字典計算紅城直購與皇家產地的原成本、盤口可製造量與材料明細"""
+        raw_cost = 0
+        craftable_qty = 999999
+        has_invalid_mat = False
+        for mat_type, count in recipe.items():
+            mat_info = mat_dict.get((mat_type, tier))
+            p = mat_info.get("caerleon_price", 0) if mat_info else 0
+            if not mat_info or p <= 0:
+                has_invalid_mat = True
+                craftable_qty = 0
+                break
+            raw_cost += count * p
+            mat_avail = mat_info.get("available_qty", 0)
+            if mat_avail < count:
+                craftable_qty = 0
+            else:
+                craftable_qty = min(craftable_qty, mat_avail // count)
+        if has_invalid_mat or craftable_qty == 999999:
+            craftable_qty = 0
+
+        royal_raw_cost = 0
+        royal_mats_breakdown = []
+        royal_craftable_qty = 999999
+        royal_has_invalid_mat = False
+        for mat_type, count in recipe.items():
+            mat_info = mat_dict.get((mat_type, tier))
+            ref_p = mat_info.get("refining_price", 0) if mat_info else 0
+            ref_city_zh = mat_info.get("refining_city_zh", "產地城") if mat_info else "產地城"
+            caer_p = mat_info.get("caerleon_price", 0) if mat_info else 0
+            if not mat_info or ref_p <= 0:
+                royal_has_invalid_mat = True
+                royal_craftable_qty = 0
+                break
+            subtotal = count * ref_p
+            royal_raw_cost += subtotal
+            royal_mats_breakdown.append({
+                "mat_type": mat_type,
+                "mat_name": MATERIAL_TYPES.get(mat_type, mat_type),
+                "count": count,
+                "city_zh": ref_city_zh,
+                "unit_price": ref_p,
+                "caerleon_unit_price": caer_p,
+                "subtotal": subtotal
+            })
+            ref_avail = mat_info.get("refining_available_qty", 0)
+            if ref_avail < count:
+                royal_craftable_qty = 0
+            else:
+                royal_craftable_qty = min(royal_craftable_qty, ref_avail // count)
+        if royal_has_invalid_mat or royal_craftable_qty == 999999:
+            royal_craftable_qty = 0
+
+        return {
+            "raw_cost": raw_cost,
+            "craftable_qty": craftable_qty,
+            "is_depth_sufficient": (craftable_qty >= 1),
+            "royal_raw_cost": royal_raw_cost,
+            "royal_mats_breakdown": royal_mats_breakdown,
+            "royal_craftable_qty": royal_craftable_qty,
+            "royal_is_depth_sufficient": (royal_craftable_qty >= 1),
+        }
+
     def refresh_materials_only(self) -> Dict[str, Any]:
-        """獨立主動更新跨城材料行情與訂單簿深度 (極速 ~1-2 秒)，並持久化儲存"""
+        """獨立主動更新跨城材料行情與訂單簿深度 (極速 ~1-2 秒)，同步重算裝備成本並持久化儲存"""
         t_start = time.time()
         try:
             mat_dict = self.fetch_materials()
             materials_list = list(mat_dict.values())
-            self.materials_cache = materials_list
+            with self._cache_lock:
+                self.materials_cache = materials_list
+                if self.equipment_cache:
+                    for eq in self.equipment_cache:
+                        recipe = eq.get("recipe") or {}
+                        tier = str(eq.get("tier", ""))
+                        if not recipe or not tier:
+                            continue
+                        mat_res = self._compute_equipment_materials(recipe, tier, mat_dict)
+                        eq["raw_cost"] = mat_res["raw_cost"]
+                        eq["craftable_qty"] = mat_res["craftable_qty"]
+                        eq["is_depth_sufficient"] = mat_res["is_depth_sufficient"]
+                        eq["royal_raw_cost"] = mat_res["royal_raw_cost"]
+                        eq["royal_mats_breakdown"] = mat_res["royal_mats_breakdown"]
+                        eq["royal_craftable_qty"] = mat_res["royal_craftable_qty"]
+                        eq["royal_is_depth_sufficient"] = mat_res["royal_is_depth_sufficient"]
+
+                        re_info = eq.get("rune_enchant")
+                        if isinstance(re_info, dict) and re_info.get("applicable") and tier.endswith(".1"):
+                            flat_tier = f"{tier.split('.')[0]}.0"
+                            flat_res = self._compute_equipment_materials(recipe, flat_tier, mat_dict)
+                            if flat_res["raw_cost"] > 0:
+                                re_info["flat_raw_cost"] = flat_res["raw_cost"]
+                            if flat_res["royal_raw_cost"] > 0:
+                                re_info["royal_flat_raw_cost"] = flat_res["royal_raw_cost"]
+
+                    self.recalculate_all_equipments()
+
             elapsed = time.time() - t_start
             
             fresh_cnt = 0
@@ -633,6 +797,8 @@ class MarketScanner:
             "daily_avg_vol": 0.0,
             "avg_price_7d": 0,
             "common_7d_avg": 0,
+            "recent_avg_price": 0,
+            "recent_vol": 0,
             "liquidity_rating": "低流通",
             "by_q": {}
         } for api_id in item_ids}
@@ -666,12 +832,12 @@ class MarketScanner:
             if not api_id or api_id not in results:
                 continue
             q = entry.get("quality", 1)
-            pts = entry.get("data", [])[-7:]
+            pts = sorted(entry.get("data", []), key=lambda x: x.get("timestamp", ""))[-7:]
             if not pts:
                 continue
             
             if api_id not in item_stats:
-                item_stats[api_id] = {"total_vol": 0, "total_rev": 0, "by_q": {}}
+                item_stats[api_id] = {"total_vol": 0, "total_rev": 0, "by_q": {}, "all_pts": []}
                 
             q_vol = sum(p.get("item_count", 0) for p in pts)
             q_rev = sum(p.get("item_count", 0) * p.get("avg_price", 0) for p in pts)
@@ -682,6 +848,12 @@ class MarketScanner:
                 "vol": q_vol,
                 "avg": int(round(q_rev / q_vol)) if q_vol > 0 else 0
             }
+            for p in pts:
+                cnt = p.get("item_count", 0)
+                avg_p = p.get("avg_price", 0)
+                if cnt > 0 and avg_p > 0:
+                    d_key = str(p.get("timestamp", ""))[:10]
+                    item_stats[api_id]["all_pts"].append((d_key, q, cnt, cnt * avg_p))
 
         for api_id, s in item_stats.items():
             tot = s["total_vol"]
@@ -693,6 +865,20 @@ class MarketScanner:
             common_vol = q1["vol"] + q2["vol"]
             common_rev = (q1["avg"] * q1["vol"]) + (q2["avg"] * q2["vol"])
             common_avg = int(round(common_rev / common_vol)) if common_vol > 0 else avg_7d
+
+            # 近期 1~2 日實際成交加權均價（優先 Q1+Q2 常規品質，若無則退回全品質）
+            active_dates = sorted({pt[0] for pt in s["all_pts"]})[-2:]
+            recent_dates = set(active_dates)
+            recent_common_vol = sum(pt[2] for pt in s["all_pts"] if pt[0] in recent_dates and pt[1] in (1, 2))
+            recent_common_rev = sum(pt[3] for pt in s["all_pts"] if pt[0] in recent_dates and pt[1] in (1, 2))
+            if recent_common_vol > 0:
+                recent_avg_price = int(round(recent_common_rev / recent_common_vol))
+                recent_vol = recent_common_vol
+            else:
+                recent_all_vol = sum(pt[2] for pt in s["all_pts"] if pt[0] in recent_dates)
+                recent_all_rev = sum(pt[3] for pt in s["all_pts"] if pt[0] in recent_dates)
+                recent_avg_price = int(round(recent_all_rev / recent_all_vol)) if recent_all_vol > 0 else 0
+                recent_vol = recent_all_vol
             
             if daily_vol >= 50:
                 liq = "高流通"
@@ -706,6 +892,8 @@ class MarketScanner:
                 "daily_avg_vol": daily_vol,
                 "avg_price_7d": avg_7d,
                 "common_7d_avg": common_avg,
+                "recent_avg_price": recent_avg_price,
+                "recent_vol": recent_vol,
                 "liquidity_rating": liq,
                 "by_q": s["by_q"]
             }
@@ -992,10 +1180,13 @@ class MarketScanner:
                 hist_info = bm_history.get(api_id, {
                     "total_7d_vol": 0, "daily_avg_vol": 0.0,
                     "avg_price_7d": 0, "common_7d_avg": 0,
+                    "recent_avg_price": 0, "recent_vol": 0,
                     "liquidity_rating": "低流通", "by_q": {}
                 })
                 avg_price_7d = hist_info.get("avg_price_7d", 0)
                 common_7d_avg = hist_info.get("common_7d_avg", 0)
+                recent_avg_price = hist_info.get("recent_avg_price", 0)
+                recent_vol = hist_info.get("recent_vol", 0)
                 daily_avg_vol = hist_info.get("daily_avg_vol", 0.0)
                 total_7d_vol = hist_info.get("total_7d_vol", 0)
                 liquidity_rating = hist_info.get("liquidity_rating", "低流通")
@@ -1048,8 +1239,37 @@ class MarketScanner:
                 unit_subsidy = journal_info.get("market_subsidy", 0) if self.journal_mode != "off" else 0
                 net_unit_profit = profit_no_focus + unit_subsidy
 
-                # 動態安全批量 (依黑市銷量階梯與自訂上限封頂，防範上千件庫存賣不完)
-                safe_batch_qty = self.calculate_safe_batch(daily_avg_vol)
+                # 暴漲泡沫與近期成交低谷分軌判定
+                bt_info = self._evaluate_bubble_and_trough(
+                    compat_max_price=compat_max_price,
+                    common_7d_avg=common_7d_avg,
+                    recent_avg_price=recent_avg_price,
+                    recent_vol=recent_vol,
+                    order_sell_price=order_sell_price,
+                )
+                bubble_ratio = bt_info["bubble_ratio"]
+                trough_ratio = bt_info["trough_ratio"]
+                bubble_risk = bt_info["bubble_risk"]
+                bubble_badge = bt_info["bubble_badge"]
+                bubble_tip = bt_info["bubble_tip"]
+
+                # 動態安全批量 (依銷量、單次利潤門檻、資金風控、現貨深度與暴漲減半)
+                safe_batch_qty = self.calculate_safe_batch(
+                    daily_avg_vol,
+                    unit_cost=cost_no_focus,
+                    unit_profit=net_unit_profit,
+                    craftable_qty=craftable_qty,
+                    bubble_risk=bubble_risk,
+                )
+
+                # 雙軌出貨定價與件數拆單規劃
+                if bubble_risk == "high_risk":
+                    rec_instant_qty = min(safe_batch_qty, 2)
+                    rec_order_qty = max(0, safe_batch_qty - rec_instant_qty)
+                    bubble_tip = f"即時買單 ({compat_max_price:,} 銀) 遠高於 7 天均價 ({common_7d_avg:,} 銀)！黑市頂部高價買單通常僅有少數件數。建議少量 ({rec_instant_qty} 件) 即時砸單吃頂部現折，其餘 ({rec_order_qty} 件) 以穩健價 ({order_sell_price:,} 銀) 掛單出貨，切勿盲目大批量低價砸穿盤口！"
+                else:
+                    rec_instant_qty = safe_batch_qty
+                    rec_order_qty = safe_batch_qty
 
                 # 單批安全利潤 (Safe Batch Profit = 單件淨利 × 安全批量)
                 safe_batch_profit = int(round(net_unit_profit * safe_batch_qty)) if net_unit_profit > 0 else 0
@@ -1127,37 +1347,6 @@ class MarketScanner:
                         "hist_avg_price": q_hist.get("avg", 0),
                         "hist_vol": q_hist.get("vol", 0)
                     })
-                
-                # 泡泡風險分析
-                bubble_ratio = 0.0
-                bubble_risk = "stable"
-                bubble_badge = "🟢 價格穩健"
-                bubble_tip = "即時買單與週均價接近，市場流動消化正常。"
-                
-                if compat_max_price > 0 and common_7d_avg > 0:
-                    bubble_ratio = round((compat_max_price - common_7d_avg) / float(common_7d_avg), 3)
-                    if bubble_ratio >= self.bubble_threshold:
-                        pct_val = int(round(bubble_ratio * 100))
-                        bubble_risk = "high_risk"
-                        bubble_badge = f"⚠️ 暴漲 +{pct_val}%"
-                    elif bubble_ratio <= -0.15:
-                        pct_val = int(round(bubble_ratio * 100))
-                        bubble_risk = "trough"
-                        bubble_badge = f"💎 買單低谷 {pct_val}%"
-                        bubble_tip = f"當前買單 ({compat_max_price:,} 銀) 低於 7 天均價 ({common_7d_avg:,} 銀)，黑市目前吸收價偏低，建議以穩健價 ({order_sell_price:,} 銀) 掛單出貨等待 NPC 買價回升。"
-                elif compat_max_price > 0 and common_7d_avg == 0:
-                    bubble_risk = "low_history"
-                    bubble_badge = "🆕 歷史單少"
-                    bubble_tip = "此商品過去一週黑市成交量極少，建議小批量試水溫。"
-
-                # 雙軌出貨定價與件數拆單規劃
-                if bubble_risk == "high_risk":
-                    rec_instant_qty = min(safe_batch_qty, 2)
-                    rec_order_qty = max(0, safe_batch_qty - rec_instant_qty)
-                    bubble_tip = f"即時買單 ({compat_max_price:,} 銀) 遠高於 7 天均價 ({common_7d_avg:,} 銀)！黑市頂部高價買單通常僅有少數件數。建議少量 ({rec_instant_qty} 件) 即時砸單吃頂部現折，其餘 ({rec_order_qty} 件) 以穩健價 ({order_sell_price:,} 銀) 掛單出貨，切勿盲目大批量低價砸穿盤口！"
-                else:
-                    rec_instant_qty = safe_batch_qty
-                    rec_order_qty = safe_batch_qty
 
                 # ================== 6. 專注效率與邊際銀/點 ==================
                 m_spec = self.mastery_specs.get(eq["subcat"], self.inner_spec)
@@ -1211,6 +1400,9 @@ class MarketScanner:
                     # 1. 歷史一週均價與黑市銷量深度
                     "avg_price_7d": avg_price_7d,
                     "common_7d_avg": common_7d_avg,
+                    "recent_avg_price": recent_avg_price,
+                    "recent_vol": recent_vol,
+                    "trough_ratio": trough_ratio,
                     "daily_avg_vol": daily_avg_vol,
                     "total_7d_vol": total_7d_vol,
                     "liquidity_rating": liquidity_rating,
@@ -1397,9 +1589,37 @@ class MarketScanner:
         unit_sub = eq.get("journal", {}).get("market_subsidy", 0) if self.journal_mode != "off" else 0
         net_u_prof = p_nf + unit_sub
 
-        # 重新計算安全批量 (階梯比例 + 上限封頂)
-        safe_qty = self.calculate_safe_batch(daily_vol)
+        # 暴漲泡沫與近期成交低谷分軌判定
+        bt_info = self._evaluate_bubble_and_trough(
+            compat_max_price=c_max,
+            common_7d_avg=c_7d,
+            recent_avg_price=eq.get("recent_avg_price", 0),
+            recent_vol=eq.get("recent_vol", 0),
+            order_sell_price=order_sell_price,
+        )
+        eq["bubble_ratio"] = bt_info["bubble_ratio"]
+        eq["trough_ratio"] = bt_info["trough_ratio"]
+        eq["bubble_risk"] = bt_info["bubble_risk"]
+        eq["bubble_badge"] = bt_info["bubble_badge"]
+
+        # 重新計算安全批量 (銷量、單次利潤門檻、資金風控、現貨深度與暴漲減半)
+        safe_qty = self.calculate_safe_batch(
+            daily_vol,
+            unit_cost=c_nf,
+            unit_profit=net_u_prof,
+            craftable_qty=eq.get("craftable_qty", 0),
+            bubble_risk=eq["bubble_risk"],
+        )
         eq["safe_batch_qty"] = safe_qty
+
+        if eq["bubble_risk"] == "high_risk":
+            eq["rec_instant_qty"] = min(safe_qty, 2)
+            eq["rec_order_qty"] = max(0, safe_qty - eq["rec_instant_qty"])
+            eq["bubble_tip"] = f"即時買單 ({c_max:,} 銀) 遠高於 7 天均價 ({c_7d:,} 銀)！黑市頂部買單量通常極少。建議即時砸單 {eq['rec_instant_qty']} 件吃頂部現折，其餘 {eq['rec_order_qty']} 件以穩健價 ({order_sell_price:,} 銀) 掛單出貨，切勿盲目大批量直接砸單！"
+        else:
+            eq["rec_instant_qty"] = safe_qty
+            eq["rec_order_qty"] = safe_qty
+            eq["bubble_tip"] = bt_info["bubble_tip"]
 
         # 單批安全利潤與穩健日潛力
         safe_profit = int(round(net_u_prof * safe_qty)) if net_u_prof > 0 else 0
@@ -1425,33 +1645,6 @@ class MarketScanner:
         eq["focus_cost"] = f_cost
         marg = p_f - p_nf
         eq["silver_per_focus"] = round(marg / f_cost, 1) if (f_cost > 0 and marg > 0) else 0.0
-
-        if c_max > 0 and c_7d > 0:
-            b_ratio = round((c_max - c_7d) / float(c_7d), 3)
-            eq["bubble_ratio"] = b_ratio
-            if b_ratio >= self.bubble_threshold:
-                pct_val = int(round(b_ratio * 100))
-                eq["bubble_risk"] = "high_risk"
-                eq["bubble_badge"] = f"⚠️ 暴漲 +{pct_val}%"
-                eq["rec_instant_qty"] = min(safe_qty, 2)
-                eq["rec_order_qty"] = max(0, safe_qty - eq["rec_instant_qty"])
-                eq["bubble_tip"] = f"即時買單 ({c_max:,} 銀) 遠高於 7 天均價 ({c_7d:,} 銀)！黑市頂部買單量通常極少。建議即時砸單 {eq['rec_instant_qty']} 件吃頂部現折，其餘 {eq['rec_order_qty']} 件以穩健價 ({order_sell_price:,} 銀) 掛單出貨，切勿盲目大批量直接砸單！"
-            elif b_ratio <= -0.15:
-                pct_val = int(round(b_ratio * 100))
-                eq["bubble_risk"] = "trough"
-                eq["bubble_badge"] = f"💎 買單低谷 {pct_val}%"
-                eq["rec_instant_qty"] = safe_qty
-                eq["rec_order_qty"] = safe_qty
-                eq["bubble_tip"] = f"當前買單 ({c_max:,} 銀) 低於 7 天均價 ({c_7d:,} 銀)，黑市目前吸收價偏低，建議以穩健價 ({order_sell_price:,} 銀) 掛單出貨等待 NPC 買價回升。"
-            else:
-                eq["bubble_risk"] = "stable"
-                eq["bubble_badge"] = "🟢 價格穩健"
-                eq["rec_instant_qty"] = safe_qty
-                eq["rec_order_qty"] = safe_qty
-                eq["bubble_tip"] = "即時買單與一週均價相當吻合，流動性消化正常，適宜依安全批量穩定出貨。"
-        else:
-            eq["rec_instant_qty"] = safe_qty
-            eq["rec_order_qty"] = safe_qty
 
         if bm == 0:
             eq["status"] = "無收單"

@@ -9,7 +9,7 @@ import time
 import threading
 import webbrowser
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Depends, Header, Query
+from fastapi import FastAPI, HTTPException, Depends, Header, Query, Request
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -94,6 +94,16 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="阿爾比恩黑市製造利潤計算機", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def add_api_no_cache_headers(request: Request, call_next):
+    """避免手機或跨裝置瀏覽器快取 API 回應導致專精與材料價格不同步"""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 class ConfigRequest(BaseModel):
     server: Optional[str] = None
@@ -315,6 +325,7 @@ class SpecsRequest(BaseModel):
     user_base_capital: Optional[int] = None
     mammoth_target: Optional[int] = None
     rune_custom_prices: Optional[Dict[str, Optional[int]]] = {}
+    updated_at: Optional[int] = None
 
 @app.get("/api/specs")
 def get_specs():
@@ -325,6 +336,8 @@ def get_specs():
 def save_specs(req: SpecsRequest):
     """保存使用者專精程度至檔案 (data/specs.json) 以免遺失"""
     data = req.model_dump()
+    if data.get("updated_at") is None:
+        data["updated_at"] = int(time.time() * 1000)
     success = save_specs_to_file(data)
     if not success:
         raise HTTPException(status_code=500, detail="儲存專精檔案失敗")

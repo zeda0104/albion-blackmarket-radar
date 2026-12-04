@@ -762,12 +762,12 @@
                     <!-- 🛡️ 安全批量與加入按鈕 -->
                     <td class="py-2.5 px-2 text-center font-sans whitespace-nowrap min-w-[90px]" @click.stop>
                       <button @click="addToBatch(item, getSafeBatchQty(item))"
-                              :title="`加入推薦安全批量 (${getSafeBatchQty(item)} 件，受上限 ${safeBatchCap} 件保護)`"
+                              :title="`加入推薦安全批量 (${getSafeBatchQty(item)} 件 | 單批淨利 ${formatNumber(getBatchProfit(item))} 銀 | 預估消化 ~${Math.max(1, Math.ceil(getSafeBatchQty(item) / Math.max(1, (item.daily_avg_vol || 1) * 0.4)))} 天 | 封頂 ${safeBatchCap || '不限'})`"
                               class="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition shadow-sm flex items-center justify-center space-x-1 mx-auto whitespace-nowrap">
                         <span>🛡️</span>
                         <span>+{{ getSafeBatchQty(item) }}</span>
                       </button>
-                      <div class="text-[9px] text-gray-400 font-mono mt-0.5 whitespace-nowrap">安全批量 (封頂{{ safeBatchCap }})</div>
+                      <div class="text-[9px] text-gray-400 font-mono mt-0.5 whitespace-nowrap">安全批量 (封頂{{ safeBatchCap || '∞' }})</div>
                     </td>
 
                     <!-- 狀態 -->
@@ -945,7 +945,7 @@
                           </div>
                           <div class="text-[11px]">
                             <span v-if="item.bubble_risk === 'trough'" class="text-sky-300 font-medium">
-                              ❄️ 現行買單處於低谷 (比週均價低 {{ Math.round(Math.abs(item.bubble_ratio || 0) * 100) }}%)：立即砸單會虧，建議以週均價掛單出貨或等待黑市自動拉升補單
+                              ❄️ 近期實際成交處於低谷 (近1~2日成交均價較7日均價低 {{ Math.round(Math.abs(item.bubble_ratio || 0) * 100) }}%<template v-if="item.recent_avg_price">，近期均價 {{ formatNumber(item.recent_avg_price) }} / 量 {{ formatNumber(item.recent_vol) }}</template>)：市場近期成交偏低，建議以週均價掛單出貨或觀望等待回溫
                             </span>
                             <span v-else-if="item.bubble_risk === 'high_risk'" class="text-rose-300 font-medium">
                               ⚠️ 現行買單短期暴漲 (+{{ Math.round((item.bubble_ratio || 0) * 100) }}%)：現單高利潤但深度有限，砸穿後將回歸週均價
@@ -2010,10 +2010,11 @@
                       <thead class="border-b border-albion-border/40 text-gray-400">
                         <tr>
                           <th class="pb-1 text-left">材料</th>
-                          <th class="pb-1 text-right" title="原始材料總量">需備</th>
-                          <th class="pb-1 text-right text-gray-400" title="工坊返還">退還</th>
+                          <th class="pb-1 text-right text-amber-300" title="含工坊返還循環製作的精準最少採購量，買齊即可做滿且不剩大量餘料">{{ batchSourceMode === 'buy' ? '精準實購(含返還)' : '精準實耗' }}</th>
+                          <th class="pb-1 text-right text-gray-400" title="不計返還的配方總消耗量 (參考)">總耗料</th>
+                          <th class="pb-1 text-right text-gray-400" title="製作過程中工坊返還並續做的材料量">返還循環</th>
                           <th v-if="batchDeductLaborer" class="pb-1 text-right text-sky-400">工人抵扣</th>
-                          <th class="pb-1 text-right text-amber-300">{{ batchSourceMode === 'buy' ? '實購(Net)' : '實耗' }}</th>
+                          <th class="pb-1 text-right text-emerald-400" title="全部做完後預估僅剩的不可循環結餘">預估結餘</th>
                           <th v-if="batchSourceMode === 'buy'" class="pb-1 text-center">深度</th>
                           <th v-if="batchSourceMode === 'buy'" class="pb-1 text-right">單價</th>
                           <th v-if="batchSourceMode === 'buy'" class="pb-1 text-right">預算</th>
@@ -2025,10 +2026,11 @@
                             <span class="px-1.5 py-0.5 rounded font-bold text-[10px]" :class="getTierBadgeClass(m.tier)">T{{ m.tier }}</span>
                             <span class="text-white ml-1 font-medium">{{ m.mat_name }}</span>
                           </td>
-                          <td class="py-1.5 text-right text-gray-200 font-bold">{{ m.gross_qty }}</td>
-                          <td class="py-1.5 text-right text-emerald-400 font-medium">+{{ m.return_qty }}</td>
+                          <td class="py-1.5 text-right text-amber-400 font-bold text-sm">{{ m.actual_buy_qty }}</td>
+                          <td class="py-1.5 text-right text-gray-400">{{ m.gross_qty }}</td>
+                          <td class="py-1.5 text-right text-emerald-400/80 font-medium">+{{ m.return_qty }}</td>
                           <td v-if="batchDeductLaborer" class="py-1.5 text-right text-sky-400 font-medium">-{{ m.laborer_qty || 0 }}</td>
-                          <td class="py-1.5 text-right text-amber-400 font-bold">{{ m.actual_buy_qty }}</td>
+                          <td class="py-1.5 text-right text-emerald-300 font-medium" title="做完後僅剩極少殘料">~{{ m.est_leftover_qty || 0 }}</td>
                           
                           <!-- 市場供貨深度 -->
                           <td v-if="batchSourceMode === 'buy'" class="py-1.5 text-center font-sans">
@@ -2954,7 +2956,7 @@
         </div>
 
         <div>
-          <label class="block text-gray-400 mb-1">🛡️ 安全批量單品上限封頂 (預設 25 件)</label>
+          <label class="block text-gray-400 mb-1">🛡️ 安全批量單品上限封頂 (預設 50 件)</label>
           <div class="flex items-center space-x-2">
             <input type="number" step="5" min="0" max="500" v-model.number="safeBatchCap" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
             <span class="text-gray-400 text-xs">件 (填 0 為不限)</span>
@@ -3113,7 +3115,7 @@
           isRefreshingMaterials.value = true;
           materialsRefreshMsg.value = '正在主動抓取各城材料最新報價與盤口...';
           try {
-            const res = await fetch('/api/materials/refresh', { method: 'POST' });
+            const res = await fetch('/api/materials/refresh', { method: 'POST', cache: 'no-store' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             if (data.success && data.materials) {
@@ -3121,12 +3123,9 @@
               localStorage.setItem('albion_materials_cache', JSON.stringify(data.materials));
               copyTextWithFeedback(`跨城材料行情更新成功 (${data.count} 款材料，耗時 ${data.elapsed.toFixed(1)} 秒)`, '材料行情已同步儲存');
               materialsRefreshMsg.value = `更新成功 (耗時 ${data.elapsed.toFixed(1)}s)`;
-              // 同步更新裝備清單中的材料即時成本與皇家製造產地盤口深度
+              // 同步從後端重新載入已重算的裝備成本與皇家製造深度
               if (equipments.value.length > 0) {
-                equipments.value.forEach(eq => {
-                  recomputeItemRuneEnchant(eq);
-                  recomputeItemRoyalDepth(eq);
-                });
+                await loadRadarData();
               }
             } else {
               materialsRefreshMsg.value = data.error || '更新失敗';
@@ -3247,32 +3246,17 @@
           }
         };
 
-        const saveCustomRunePrices = async () => {
+        const saveCustomRunePrices = () => {
           localStorage.setItem('albion_custom_rune_prices', JSON.stringify(customRunePrices.value));
           equipments.value.forEach(recomputeItemRuneEnchant);
-          try {
-            await fetch('/api/specs', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                inner_spec: innerSpecGlobal.value,
-                outer_spec: outerSpecGlobal.value,
-                food_type: selectedFood.value,
-                item_specs: itemSpecs.value,
-                mastery_specs: masterySpecs.value,
-                rune_custom_prices: customRunePrices.value
-              })
-            });
-          } catch (e) {
-            console.error('儲存符石自訂單價至後端失敗:', e);
-          }
+          saveSpecsToFile(false);
         };
 
         const resetRunePrices = () => {
           customRunePrices.value = { T4: null, T5: null, T6: null, T7: null, T8: null };
           localStorage.removeItem('albion_custom_rune_prices');
           equipments.value.forEach(recomputeItemRuneEnchant);
-          saveCustomRunePrices();
+          saveSpecsToFile(false);
         };
 
         const searchQuery = ref('');
@@ -3301,7 +3285,7 @@
 
         // 🛡️ 黑市風控與安全批量參數
         const safeBatchPct = ref(parseFloat(localStorage.getItem('albion_safe_batch_pct') || '0.15'));
-        const safeBatchCap = ref(parseInt(localStorage.getItem('albion_safe_batch_cap') || '25'));
+        const safeBatchCap = ref(parseInt(localStorage.getItem('albion_safe_batch_cap') || '50'));
         const royalBatchQty = ref(parseInt(localStorage.getItem('albion_royal_batch_qty') || '100'));
         watch(royalBatchQty, (val) => localStorage.setItem('albion_royal_batch_qty', (val || 100).toString()));
         const bubbleThreshold = ref(parseFloat(localStorage.getItem('albion_bubble_threshold') || '0.35'));
@@ -3471,46 +3455,77 @@
         const outerSpec = ref(parseInt(localStorage.getItem('albion_outer_spec') || '100'));
         const foodType = ref(localStorage.getItem('albion_food_type') || 'kraken'); // 'none', 'potato', 'kraken'
 
-        watch(innerSpec, (val) => { localStorage.setItem('albion_inner_spec', val); saveSpecsToFile(false); });
-        watch(outerSpec, (val) => { localStorage.setItem('albion_outer_spec', val); saveSpecsToFile(false); });
-        watch(foodType, (val) => { localStorage.setItem('albion_food_type', val); saveSpecsToFile(false); });
+        let isHydratingSpecs = false;
+        watch(innerSpec, (val) => { localStorage.setItem('albion_inner_spec', val); if (!isHydratingSpecs) saveSpecsToFile(false); });
+        watch(outerSpec, (val) => { localStorage.setItem('albion_outer_spec', val); if (!isHydratingSpecs) saveSpecsToFile(false); });
+        watch(foodType, (val) => { localStorage.setItem('albion_food_type', val); if (!isHydratingSpecs) saveSpecsToFile(false); });
 
         // ================== 💾 專精與雲端備份同步機制 (data/specs.json) ==================
         const loadSpecsData = async () => {
           try {
-            const res = await fetch('/api/specs');
+            const res = await fetch('/api/specs', { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             if (data) {
-              if (data.inner_spec !== undefined) innerSpec.value = data.inner_spec;
-              if (data.outer_spec !== undefined) outerSpec.value = data.outer_spec;
-              foodType.value = 'kraken';
-
-              // 🛡️ 雙向防覆蓋：優先保護本地已設專精，伺服器新數據進行補強，絕不以預設100覆蓋本地！
               const localItemSpecs = JSON.parse(localStorage.getItem('albion_item_specs') || '{}');
               const localMasterySpecs = JSON.parse(localStorage.getItem('albion_mastery_specs') || '{}');
+              const serverTs = Number(data.updated_at || 0);
+              const localTs = Number(localStorage.getItem('albion_specs_updated_at') || 0);
+              const hasServerCustomSpecs = (data.item_specs && Object.keys(data.item_specs).length > 0) ||
+                                           (data.mastery_specs && Object.keys(data.mastery_specs).length > 0);
+              const hasLocalCustomSpecs = Object.keys(localItemSpecs).length > 0 || Object.keys(localMasterySpecs).length > 0;
 
-              if (data.item_specs && typeof data.item_specs === 'object') {
-                itemSpecs.value = { ...data.item_specs, ...localItemSpecs };
-                localStorage.setItem('albion_item_specs', JSON.stringify(itemSpecs.value));
-              }
-              if (data.mastery_specs && typeof data.mastery_specs === 'object') {
-                masterySpecs.value = { ...data.mastery_specs, ...localMasterySpecs };
-                localStorage.setItem('albion_mastery_specs', JSON.stringify(masterySpecs.value));
-              }
+              isHydratingSpecs = true;
+              try {
+                // 若伺服器時間戳較新或相等（或本地尚無任何自訂專精），以伺服器為準覆寫本地
+                if (serverTs >= localTs && (hasServerCustomSpecs || !hasLocalCustomSpecs || serverTs > 0)) {
+                  if (data.inner_spec !== undefined) {
+                    innerSpec.value = data.inner_spec;
+                    localStorage.setItem('albion_inner_spec', String(data.inner_spec));
+                  }
+                  if (data.outer_spec !== undefined) {
+                    outerSpec.value = data.outer_spec;
+                    localStorage.setItem('albion_outer_spec', String(data.outer_spec));
+                  }
+                  foodType.value = 'kraken';
 
-              // 同步本金與目標
-              if (data.user_base_capital !== undefined && !localStorage.getItem('albion_base_capital')) {
-                userBaseCapital.value = data.user_base_capital;
-              }
-              if (data.mammoth_target !== undefined && !localStorage.getItem('albion_mammoth_target')) {
-                mammothTarget.value = data.mammoth_target;
-              }
-              if (data.rune_custom_prices && !savedCustomRunes) {
-                customRunePrices.value = data.rune_custom_prices;
-                equipments.value.forEach(eq => {
-              recomputeItemRuneEnchant(eq);
-              recomputeItemRoyalDepth(eq);
-            });
+                  if (data.item_specs && typeof data.item_specs === 'object') {
+                    itemSpecs.value = { ...localItemSpecs, ...data.item_specs };
+                    localStorage.setItem('albion_item_specs', JSON.stringify(itemSpecs.value));
+                  }
+                  if (data.mastery_specs && typeof data.mastery_specs === 'object') {
+                    masterySpecs.value = { ...localMasterySpecs, ...data.mastery_specs };
+                    localStorage.setItem('albion_mastery_specs', JSON.stringify(masterySpecs.value));
+                  }
+                  if (data.user_base_capital !== undefined && data.user_base_capital !== null) {
+                    userBaseCapital.value = data.user_base_capital;
+                    localStorage.setItem('albion_base_capital', String(data.user_base_capital));
+                  }
+                  if (data.mammoth_target !== undefined && data.mammoth_target !== null) {
+                    mammothTarget.value = data.mammoth_target;
+                    localStorage.setItem('albion_mammoth_target', String(data.mammoth_target));
+                  }
+                  if (data.rune_custom_prices && typeof data.rune_custom_prices === 'object') {
+                    customRunePrices.value = data.rune_custom_prices;
+                    localStorage.setItem('albion_custom_rune_prices', JSON.stringify(data.rune_custom_prices));
+                    equipments.value.forEach(eq => {
+                      recomputeItemRuneEnchant(eq);
+                      recomputeItemRoyalDepth(eq);
+                    });
+                  }
+                  if (serverTs > 0) {
+                    localStorage.setItem('albion_specs_updated_at', String(serverTs));
+                  }
+                } else if (hasLocalCustomSpecs || localTs > serverTs) {
+                  // 本地較新（例如雲端容器休眠重啟清空暫存檔），保留本地並主動回補至伺服器
+                  itemSpecs.value = { ...(data.item_specs || {}), ...localItemSpecs };
+                  masterySpecs.value = { ...(data.mastery_specs || {}), ...localMasterySpecs };
+                  localStorage.setItem('albion_item_specs', JSON.stringify(itemSpecs.value));
+                  localStorage.setItem('albion_mastery_specs', JSON.stringify(masterySpecs.value));
+                  saveSpecsToFile(false);
+                }
+              } finally {
+                setTimeout(() => { isHydratingSpecs = false; }, 0);
               }
 
               console.log('[系統] 成功同步專精與資產配置');
@@ -3522,6 +3537,8 @@
 
         let specsSaveTimer = null;
         const saveSpecsToFile = (notify = false) => {
+          const ts = Date.now();
+          localStorage.setItem('albion_specs_updated_at', String(ts));
           if (specsSaveTimer) clearTimeout(specsSaveTimer);
           specsSaveTimer = setTimeout(async () => {
             try {
@@ -3533,14 +3550,20 @@
                 mastery_specs: masterySpecs.value,
                 user_base_capital: userBaseCapital.value,
                 mammoth_target: mammothTarget.value,
-                rune_custom_prices: customRunePrices.value
+                rune_custom_prices: customRunePrices.value,
+                updated_at: ts
               };
               const res = await fetch('/api/specs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
                 body: JSON.stringify(payload)
               });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
               const resData = await res.json();
+              if (resData.data && resData.data.updated_at) {
+                localStorage.setItem('albion_specs_updated_at', String(resData.data.updated_at));
+              }
               if (resData.success && notify) {
                 copyTextWithFeedback('✓ 專精與本金已儲存至 data/specs.json (已同步本地快取)', '檔案已保存');
               }
@@ -3999,6 +4022,56 @@
 
         let depthFetchDebounceTimer = null;
 
+        // 模擬在工坊返還機制下，持有 initialMats 份材料循環製作，最多可製作幾件裝備
+        const simulateCraftCount = (initialMats, perPiece, rrr) => {
+          if (perPiece <= 0) return 0;
+          let mats = Math.floor(initialMats);
+          let crafted = 0;
+          let guard = 0;
+          while (mats >= perPiece && guard < 100000) {
+            const batch = Math.floor(mats / perPiece);
+            const used = batch * perPiece;
+            crafted += batch;
+            mats = mats - used + Math.floor(used * rrr);
+            guard++;
+          }
+          return crafted;
+        };
+
+        // 二分搜尋：找出返還後繼續製作能做滿 targetQty 件的「最小精準採購量」
+        const calcExactRecycledBuyQty = (perPiece, targetQty, rrr) => {
+          if (perPiece <= 0 || targetQty <= 0) return 0;
+          const gross = perPiece * targetQty;
+          if (rrr <= 0) return gross;
+          let lo = Math.max(perPiece, Math.floor(gross * (1.0 - rrr)));
+          let hi = gross;
+          let ans = gross;
+          while (lo <= hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (simulateCraftCount(mid, perPiece, rrr) >= targetQty) {
+              ans = mid;
+              hi = mid - 1;
+            } else {
+              lo = mid + 1;
+            }
+          }
+          return ans;
+        };
+
+        // 單品項採精準模擬，多品項共用材料池採淨耗加最小尾數緩衝
+        const computeExactPoolBuyQty = (entry) => {
+          if (entry.is_rune) return entry.gross_qty;
+          if (entry.item_count === 1) {
+            return calcExactRecycledBuyQty(entry.single_per_piece, entry.single_qty, entry.single_rrr);
+          }
+          const gross = entry.gross_qty || 0;
+          if (gross <= 0) return 0;
+          const rawNet = entry.raw_net_float || 0;
+          const weightedRrr = 1.0 - (rawNet / gross);
+          const tailBuffer = Math.ceil((entry.min_per_piece || 1) * Math.max(0, weightedRrr));
+          return Math.min(gross, Math.max(entry.max_per_piece || 1, Math.ceil(rawNet + tailBuffer)));
+        };
+
         const fetchBatchMarketDepth = async (force = false) => {
           if (batchList.value.length === 0) {
             marketDepthMap.value = {};
@@ -4033,14 +4106,24 @@
                   mat_type: matType,
                   tier: effectiveCraftTier,
                   gross_qty: 0,
-                  net_qty: 0,
+                  raw_net_float: 0,
+                  item_count: 0,
+                  min_per_piece: countPerPiece,
+                  max_per_piece: countPerPiece,
+                  single_per_piece: countPerPiece,
+                  single_qty: qty,
+                  single_rrr: rrr,
+                  is_rune: false,
                   fallback_price: isRoyal ? (matInfo?.refining_price || matInfo?.price || 0) : (matInfo?.caerleon_price || matInfo?.price || 0)
                 };
               }
               const gross = countPerPiece * qty;
-              const net = Math.round(gross * (1.0 - rrr));
-              cityMatNeeds[pCity][apiId].gross_qty += gross;
-              cityMatNeeds[pCity][apiId].net_qty += net;
+              const entry = cityMatNeeds[pCity][apiId];
+              entry.gross_qty += gross;
+              entry.raw_net_float += gross * (1.0 - rrr);
+              entry.item_count += 1;
+              entry.min_per_piece = Math.min(entry.min_per_piece, countPerPiece);
+              entry.max_per_piece = Math.max(entry.max_per_piece, countPerPiece);
             }
 
             if (useRuneEnchant) {
@@ -4057,12 +4140,14 @@
                   mat_type: 'RUNE',
                   tier: runeTier,
                   gross_qty: 0,
-                  net_qty: 0,
+                  raw_net_float: 0,
+                  item_count: 1,
+                  is_rune: true,
                   fallback_price: runeUnitPrice
                 };
               }
               cityMatNeeds['Caerleon'][runeId].gross_qty += runeCount;
-              cityMatNeeds['Caerleon'][runeId].net_qty += runeCount;
+              cityMatNeeds['Caerleon'][runeId].raw_net_float += runeCount;
             }
           });
 
@@ -4071,7 +4156,7 @@
             for (const [pCity, matNeeds] of Object.entries(cityMatNeeds)) {
               const itemsPayload = Object.values(matNeeds).map(item => ({
                 api_id: item.api_id,
-                needed_qty: Math.max(1, item.net_qty),
+                needed_qty: Math.max(1, computeExactPoolBuyQty(item)),
                 gross_qty: item.gross_qty,
                 fallback_price: item.fallback_price
               }));
@@ -4389,27 +4474,46 @@
           return Math.round(avg * feeFactor - cost - stationFee + subsidy);
         };
 
-        // 取得合理階梯式安全批量（附上限封頂）
+        // 取得防卡單安全批量（兼顧單次利潤門檻、銷量平滑上限、資金風控、現貨深度與暴漲減半）
         const getSafeBatchQty = (item) => {
           if (!item) return 1;
           const dailyVol = item.daily_avg_vol || 0;
-          if (dailyVol <= 0) return 1;
-          let qty = 1;
-          if (dailyVol <= 20) {
-            qty = Math.round(dailyVol * 0.25);
-          } else if (dailyVol <= 100) {
-            qty = Math.round(dailyVol * 0.15);
-          } else if (dailyVol <= 500) {
-            qty = Math.round(dailyVol * 0.08);
-          } else {
-            qty = Math.round(dailyVol * 0.02);
+          if (dailyVol < 1) return 1;
+
+          const pct = safeBatchPct.value || 0.15;
+          const baseQty = dailyVol <= 100
+            ? (dailyVol * pct)
+            : (100.0 * pct + Math.sqrt((dailyVol - 100.0) * 100.0) * pct * 0.5);
+
+          const antiStuckCap = Math.max(1, Math.floor(dailyVol * 0.25));
+          let qty = Math.max(1, Math.round(baseQty));
+
+          const unitProfit = getItemProfit(item);
+          const TARGET_BATCH_PROFIT = 50000;
+          if (unitProfit > 0 && qty * unitProfit < TARGET_BATCH_PROFIT) {
+            const profitNeed = Math.ceil(TARGET_BATCH_PROFIT / unitProfit);
+            qty = Math.min(Math.max(qty, profitNeed), antiStuckCap);
           }
-          qty = Math.max(1, qty);
+
+          const unitCost = getItemCost(item, costMode.value === 'focus');
+          if (unitCost > 0) {
+            const capitalCap = Math.max(1, Math.floor(1500000 / unitCost));
+            qty = Math.min(qty, capitalCap);
+          }
+
+          if (item.craftable_qty && item.craftable_qty > 0) {
+            qty = Math.min(qty, Math.floor(item.craftable_qty));
+          }
+
+          if (item.bubble_risk === 'high_risk') {
+            qty = Math.max(1, Math.floor(qty / 2));
+          }
+
           const cap = safeBatchCap.value;
           if (cap && cap > 0) {
             qty = Math.min(qty, cap);
           }
-          return qty;
+          return Math.max(1, Math.round(qty));
         };
 
         // 方案 B2: 預估黑市庫存消化天數 (依據過去 7 天日銷量與 40% 保守黑市吸收份額)
@@ -4819,19 +4923,28 @@
                     base_sell_min: matInfo ? matInfo.sell_min : 0,
                     gross_qty: 0,
                     net_qty: 0,
+                    raw_net_float: 0,
                     return_qty: 0,
                     laborer_qty: 0,
+                    exact_buy_qty: 0,
+                    est_leftover_qty: 0,
                     actual_buy_qty: 0,
+                    item_count: 0,
+                    min_per_piece: countPerPiece,
+                    max_per_piece: countPerPiece,
+                    single_per_piece: countPerPiece,
+                    single_qty: qty,
+                    single_rrr: rrr,
                     total_budget: 0
                   };
                 }
                 const gross = countPerPiece * qty;
-                const net = Math.round(gross * (1.0 - rrr));
-                const ret = gross - net;
-
-                matMap[key].gross_qty += gross;
-                matMap[key].net_qty += net;
-                matMap[key].return_qty += ret;
+                const entry = matMap[key];
+                entry.gross_qty += gross;
+                entry.raw_net_float += gross * (1.0 - rrr);
+                entry.item_count += 1;
+                entry.min_per_piece = Math.min(entry.min_per_piece, countPerPiece);
+                entry.max_per_piece = Math.max(entry.max_per_piece, countPerPiece);
               }
 
               // 若符石附魔更划算，自動彙整紅城符石採購
@@ -4856,23 +4969,32 @@
                     base_sell_min: runeUnitPrice,
                     gross_qty: 0,
                     net_qty: 0,
+                    raw_net_float: 0,
                     return_qty: 0,
                     laborer_qty: 0,
+                    exact_buy_qty: 0,
+                    est_leftover_qty: 0,
                     actual_buy_qty: 0,
+                    item_count: 1,
                     total_budget: 0,
                     is_rune: true
                   };
                 }
                 matMap[runeKey].gross_qty += runeCount;
                 matMap[runeKey].net_qty += runeCount;
+                matMap[runeKey].raw_net_float += runeCount;
               }
             }
           });
 
-          // 原料清單計算 (實質採購量依 RRR 返還扣減與市場深度精算)
+          // 原料清單計算 (返還後循環製作所需精準材料量 + 市場深度精算)
           const matList = Object.values(matMap);
           matList.forEach(m => {
-            m.actual_buy_qty = Math.max(0, m.net_qty - (batchDeductLaborer.value ? (m.laborer_qty || 0) : 0));
+            m.exact_buy_qty = computeExactPoolBuyQty(m);
+            m.net_qty = m.exact_buy_qty;
+            m.return_qty = Math.max(0, m.gross_qty - m.exact_buy_qty);
+            m.actual_buy_qty = Math.max(0, m.exact_buy_qty - (batchDeductLaborer.value ? (m.laborer_qty || 0) : 0));
+            m.est_leftover_qty = m.is_rune ? 0 : Math.max(0, m.exact_buy_qty - Math.round(m.raw_net_float));
             
             // 方案 A: 依城市檢查是否有抓取到此原料之產地市場供貨深度
             const depthKey = `${m.api_id}_${m.purchase_city}`;
@@ -5055,7 +5177,7 @@
             mats.forEach(m => {
               const labNote = (batchDeductLaborer.value && m.laborer_qty > 0) ? ` (已抵工人 ${m.laborer_qty} 件)` : '';
               const slipNote = (m.slippage_pct > 0) ? ` (+${m.slippage_pct}%滑價)` : '';
-              text += `  • T${m.tier} ${m.mat_name}: 實購 ${m.actual_buy_qty} 件${labNote} (需備 ${m.gross_qty}, 退還 ${m.return_qty}) | 單價 ${formatNumber(m.unit_price)} 銀${slipNote} | 預算 ${formatNumber(m.total_budget)} 銀\n`;
+              text += `  • T${m.tier} ${m.mat_name}: 精準實購 ${m.actual_buy_qty} 件${labNote} (預估結餘 ~${m.est_leftover_qty || 0} 件, 總耗料 ${m.gross_qty}, 返還循環 ${m.return_qty}) | 單價 ${formatNumber(m.unit_price)} 銀${slipNote} | 預算 ${formatNumber(m.total_budget)} 銀\n`;
             });
           }
 
@@ -5737,7 +5859,7 @@
 
         const loadRadarData = async () => {
           try {
-            const res = await fetch('/api/radar');
+            const res = await fetch('/api/radar', { cache: 'no-store' });
             const data = await res.json();
             equipments.value = data.equipments || [];
             if (data.materials && data.materials.length > 0) {
@@ -5754,7 +5876,7 @@
             if (data.rune_prices) {
               runePrices.value = data.rune_prices;
             }
-            if (data.custom_rune_prices && !savedCustomRunes) {
+            if (data.custom_rune_prices && !localStorage.getItem('albion_custom_rune_prices')) {
               customRunePrices.value = data.custom_rune_prices;
             }
             equipments.value.forEach(eq => {

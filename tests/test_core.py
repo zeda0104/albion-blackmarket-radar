@@ -76,7 +76,7 @@ class TestItemsDatabaseFormulas(unittest.TestCase):
 
 
 class TestMarketScannerCore(unittest.TestCase):
-    def _make_sample_equipment(self, compat_max=50000, common_7d=30000):
+    def _make_sample_equipment(self, compat_max=50000, common_7d=30000, recent_avg=0, recent_vol=0):
         return {
             "api_id": "T4_2H_BOW",
             "base_id": "2H_BOW",
@@ -97,6 +97,8 @@ class TestMarketScannerCore(unittest.TestCase):
             "compat_max_price": compat_max,
             "common_max_price": compat_max,
             "common_7d_avg": common_7d,
+            "recent_avg_price": recent_avg,
+            "recent_vol": recent_vol,
             "daily_avg_vol": 40.0,
             "journal": {"market_subsidy": 500},
             "bubble_risk": "stable",
@@ -108,33 +110,108 @@ class TestMarketScannerCore(unittest.TestCase):
         scanner.item_specs = {"2H_BOW": 100, "2H_WARBOW": 100, "2H_LONGBOW": 100}
         scanner.mastery_specs = {"弓箭": 100}
 
-        # 1. High risk bubble (+66.7% >= 35%) in order mode
-        eq_high = self._make_sample_equipment(compat_max=50000, common_7d=30000)
+        # 1. High risk bubble (+66.7% >= 35%) in order mode -> halves safe batch from 6 to 3
+        eq_high = self._make_sample_equipment(compat_max=50000, common_7d=30000, recent_avg=30000, recent_vol=20)
         scanner.equipment_cache = [eq_high]
         scanner.set_config(sell_mode="order")
         scanner.recalculate_all_equipments()
 
         self.assertEqual(eq_high["bubble_risk"], "high_risk")
+        self.assertEqual(eq_high["safe_batch_qty"], 3)  # (40 * 0.15 = 6) // 2 = 3
         self.assertEqual(eq_high["rec_instant_qty"], 2)
-        self.assertEqual(eq_high["safe_batch_qty"], 6)  # 40 * 0.15 = 6
-        self.assertEqual(eq_high["rec_order_qty"], 4)
+        self.assertEqual(eq_high["rec_order_qty"], 1)
         self.assertEqual(eq_high["focus_cost"], 132)
         self.assertGreater(eq_high["royal_profit_no_focus"], eq_high["profit_no_focus"])
         self.assertGreater(eq_high["silver_per_focus"], 0.0)
 
-        # 2. Trough (-33.3% <= -15%) in instant mode
-        eq_trough = self._make_sample_equipment(compat_max=20000, common_7d=30000)
-        scanner.equipment_cache = [eq_trough]
+        # 2a. Low live buy order (20000) but normal recent trades (29500) must NOT trigger trough
+        eq_fake_trough = self._make_sample_equipment(compat_max=20000, common_7d=30000, recent_avg=29500, recent_vol=25)
+        scanner.equipment_cache = [eq_fake_trough]
         scanner.set_config(sell_mode="instant")
         scanner.recalculate_all_equipments()
-        self.assertEqual(eq_trough["bubble_risk"], "trough")
-        self.assertEqual(eq_trough["instant_sell_price"], 20000)
+        self.assertEqual(eq_fake_trough["bubble_risk"], "stable")
+        self.assertEqual(eq_fake_trough["instant_sell_price"], 20000)
+
+        # 2b. Real trough: recent 1~2d trade avg is <= -15% below 7d avg
+        eq_real_trough = self._make_sample_equipment(compat_max=28000, common_7d=30000, recent_avg=20000, recent_vol=30)
+        scanner.equipment_cache = [eq_real_trough]
+        scanner.recalculate_all_equipments()
+        self.assertEqual(eq_real_trough["bubble_risk"], "trough")
+        self.assertAlmostEqual(eq_real_trough["bubble_ratio"], -0.333, places=3)
 
         # 3. Stable (within -15% .. +35%)
-        eq_stable = self._make_sample_equipment(compat_max=31000, common_7d=30000)
+        eq_stable = self._make_sample_equipment(compat_max=31000, common_7d=30000, recent_avg=30500, recent_vol=20)
         scanner.equipment_cache = [eq_stable]
         scanner.recalculate_all_equipments()
         self.assertEqual(eq_stable["bubble_risk"], "stable")
+
+    def test_calculate_safe_batch_monotonic_profit_capital_and_depth(self):
+        scanner = MarketScanner(server_key="east")
+        scanner.safe_batch_cap = 0  # test core curve uncapped
+
+        # Monotonic across old 100 and 500 boundaries (no cliff drop)
+        q100 = scanner.calculate_safe_batch(100, unit_cost=10000, unit_profit=10000)
+        q101 = scanner.calculate_safe_batch(101, unit_cost=10000, unit_profit=10000)
+        q500 = scanner.calculate_safe_batch(500, unit_cost=10000, unit_profit=10000)
+        q501 = scanner.calculate_safe_batch(501, unit_cost=10000, unit_profit=10000)
+        self.assertLessEqual(q100, q101)
+        self.assertLessEqual(q500, q501)
+
+        # Low-price fast-moving item bumps toward 50k target batch profit, capped at 25% of daily_vol
+        q_bump = scanner.calculate_safe_batch(80, unit_cost=5000, unit_profit=3000)
+        self.assertEqual(q_bump, 17)  # ceil(50000/3000)=17 <= floor(80*0.25)=20
+
+        # High-cost item capped by 1.5M silver capital limit
+        q_cap = scanner.calculate_safe_batch(200, unit_cost=500000, unit_profit=80000)
+        self.assertEqual(q_cap, 3)  # 1,500,000 // 500,000 = 3
+
+        # Depth constraint & high_risk halving
+        q_depth = scanner.calculate_safe_batch(200, unit_cost=10000, unit_profit=10000, craftable_qty=8, bubble_risk="high_risk")
+        self.assertEqual(q_depth, 4)
+
+    def test_fetch_black_market_history_recent_avg_and_refresh_materials(self):
+        scanner = MarketScanner(server_key="east")
+        mock_hist = [
+            {
+                "item_id": "T4_2H_BOW",
+                "quality": 1,
+                "data": [
+                    {"item_count": 10, "avg_price": 10000, "timestamp": "2026-12-01T00:00:00"},
+                    {"item_count": 10, "avg_price": 10000, "timestamp": "2026-12-02T00:00:00"},
+                    {"item_count": 10, "avg_price": 6000, "timestamp": "2026-12-03T00:00:00"},
+                    {"item_count": 10, "avg_price": 6000, "timestamp": "2026-12-04T00:00:00"},
+                ],
+            }
+        ]
+        mock_resp = mock.MagicMock(status_code=200)
+        mock_resp.json.return_value = mock_hist
+        with mock.patch.object(scanner, "_http_get", return_value=mock_resp):
+            hist = scanner.fetch_black_market_history(["T4_2H_BOW"])
+        self.assertEqual(hist["T4_2H_BOW"]["common_7d_avg"], 8000)
+        self.assertEqual(hist["T4_2H_BOW"]["recent_avg_price"], 6000)
+        self.assertEqual(hist["T4_2H_BOW"]["recent_vol"], 20)
+
+        # refresh_materials_only must recalculate equipment_cache
+        eq = self._make_sample_equipment(compat_max=50000, common_7d=30000)
+        scanner.equipment_cache = [eq]
+        new_mat_dict = {
+            ("PLANKS", "4.0"): {
+                "mat_type": "PLANKS",
+                "tier": "4.0",
+                "caerleon_price": 1000,
+                "available_qty": 100,
+                "refining_price": 800,
+                "refining_city_zh": "沼澤城",
+                "refining_available_qty": 200,
+                "refining_age_level": "fresh",
+            }
+        }
+        with mock.patch.object(scanner, "fetch_materials", return_value=new_mat_dict):
+            res = scanner.refresh_materials_only()
+        self.assertTrue(res["success"])
+        self.assertEqual(eq["raw_cost"], 32000)
+        self.assertEqual(eq["craftable_qty"], 3)  # 100 // 32 = 3
+        self.assertEqual(eq["cost_no_focus"], round(32000 * (1.0 - 0.152)))
 
     def test_calculate_depth_walk_filters_ghost_orders_and_computes_slippage(self):
         scanner = MarketScanner(server_key="east")
@@ -246,6 +323,29 @@ class TestAccessTokenGuard(unittest.TestCase):
 
             app.verify_write_access(x_access_token="secret-token-123", token=None)
             app.verify_write_access(x_access_token=None, token="secret-token-123")
+
+
+class TestCrossDeviceSyncApi(unittest.TestCase):
+    def test_save_specs_sets_updated_at_and_no_cache_header(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_specs = os.path.join(tmpdir, "specs.json")
+            with mock.patch.object(app, "SPECS_FILE", tmp_specs):
+                req = app.SpecsRequest(inner_spec=88, outer_spec=99, item_specs={"2H_BOW": 77})
+                res = app.save_specs(req)
+                self.assertTrue(res["success"])
+                self.assertIsInstance(res["data"]["updated_at"], int)
+                loaded = app.load_saved_specs()
+                self.assertEqual(loaded["item_specs"]["2H_BOW"], 77)
+                self.assertEqual(loaded["updated_at"], res["data"]["updated_at"])
+
+        try:
+            from fastapi.testclient import TestClient
+            with TestClient(app.app) as client:
+                resp = client.get("/api/specs")
+                self.assertEqual(resp.status_code, 200)
+                self.assertIn("no-store", resp.headers.get("cache-control", ""))
+        except ImportError:
+            pass
 
 
 if __name__ == "__main__":
