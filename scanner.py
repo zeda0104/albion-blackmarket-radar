@@ -39,17 +39,37 @@ RRR_FOCUS = 0.479      # 專注 47.9%
 MARKET_TAX = 0.04      # 即時砸單特權稅 4.0%
 ORDER_SETUP_FEE = 0.025 # 批量掛單設定費 2.5%
 
+def _parse_iso_utc(ts: str) -> Optional[datetime]:
+    """解析 ISO UTC 時間字串，無效或 0001 占位時間回傳 None"""
+    if not ts or str(ts).startswith("0001"):
+        return None
+    try:
+        dt_clean = str(ts).strip().replace(" ", "T").replace("Z", "").split(".")[0]
+        if "+" in dt_clean:
+            dt_clean = dt_clean.split("+")[0]
+        return datetime.fromisoformat(dt_clean).replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+def _is_newer_ts(ts_a: str, ts_b: str) -> bool:
+    """比較兩個 UTC 時間字串，若 ts_a 有效且嚴格新於 ts_b（或 ts_b 無效）回傳 True"""
+    dt_a = _parse_iso_utc(ts_a)
+    if dt_a is None:
+        return False
+    dt_b = _parse_iso_utc(ts_b)
+    if dt_b is None:
+        return True
+    return dt_a > dt_b
+
+
 def parse_price_age(target_date: str) -> tuple:
     """計算市場價格更新時效性，回傳 (badge, level, hours)"""
     price_age_hours = 999.0
-    if target_date and not str(target_date).startswith("0001"):
-        try:
-            dt_clean = str(target_date).replace("Z", "").split(".")[0]
-            dt_obj = datetime.fromisoformat(dt_clean).replace(tzinfo=timezone.utc)
-            now_utc = datetime.now(timezone.utc)
-            price_age_hours = max(0.0, (now_utc - dt_obj).total_seconds() / 3600.0)
-        except Exception:
-            price_age_hours = 999.0
+    dt_obj = _parse_iso_utc(target_date)
+    if dt_obj is not None:
+        now_utc = datetime.now(timezone.utc)
+        price_age_hours = max(0.0, (now_utc - dt_obj).total_seconds() / 3600.0)
 
     if price_age_hours <= 1.0:
         return "⚡ 1小時內", "fresh", price_age_hours
@@ -427,48 +447,76 @@ class MarketScanner:
         for (mat_type, tier), api_id in mat_map.items():
             old_item = old_cache_map.get((mat_type, tier), {})
 
-            # 1. 紅城本地價格
-            caer_info = mat_prices.get((api_id, "Caerleon"), {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+            # 1. 紅城本地價格 (若 /prices 回傳 0，嘗試以即時訂單簿最低有效賣單補位)
+            caer_info = dict(mat_prices.get((api_id, "Caerleon"), {"sell_min": 0, "buy_max": 0, "updated_at": ""}))
             caer_p = caer_info[self.price_basis] if caer_info[self.price_basis] > 0 else caer_info["sell_min"]
             caer_updated_at = caer_info.get("updated_at", "")
 
-            # 若本次 API 暫無紅城價格，平滑繼承上次儲存之有效行情
-            if caer_p <= 0 and old_item.get("caerleon_price", 0) > 0:
-                caer_p = old_item.get("caerleon_price", 0)
+            caer_sells = caer_depth_map.get(api_id, [])
+            if caer_p <= 0 and caer_sells:
+                caer_ob_probe = self._calculate_depth_walk(caer_sells, needed_qty=0, gross_qty=0, fallback_price=0)
+                ob_low = caer_ob_probe.get("lowest_price", 0)
+                if ob_low > 0:
+                    caer_p = ob_low
+                    caer_info["sell_min"] = ob_low
+                    latest_ob_ts = max((o.get("updated_at", "") for o in caer_ob_probe.get("sell_orders", [])), default="")
+                    if latest_ob_ts:
+                        caer_updated_at = str(latest_ob_ts).replace("Z", "").split(".")[0]
+
+            # 若本次 API 暫無紅城價格，或本地/手動紀錄時間戳較新，保留既有有效行情
+            old_caer_p = old_item.get("caerleon_price", 0)
+            old_caer_ts = old_item.get("caerleon_updated_at", "")
+            caer_is_manual = False
+            if old_caer_p > 0 and (caer_p <= 0 or _is_newer_ts(old_caer_ts, caer_updated_at)):
+                caer_p = old_caer_p
                 caer_info["sell_min"] = old_item.get("sell_min", caer_p)
                 caer_info["buy_max"] = old_item.get("buy_max", 0)
-                caer_updated_at = old_item.get("caerleon_updated_at", "")
-            
+                caer_updated_at = old_caer_ts
+                caer_is_manual = bool(old_item.get("caerleon_is_manual", False))
+
             # 計算紅城訂單簿現貨總量 (已透過 _calculate_depth_walk 徹底排除幽靈單)
-            caer_sells = caer_depth_map.get(api_id, [])
             caer_depth = self._calculate_depth_walk(caer_sells, needed_qty=0, gross_qty=0, fallback_price=caer_p)
             caer_available_qty = caer_depth.get("available_qty", 0)
             if caer_available_qty <= 0 and old_item.get("available_qty", 0) > 0:
                 caer_available_qty = old_item.get("available_qty", 0)
-            
+
             # 2. 對應皇家精煉加成產地城價格 (木材->白城, 皮革->藍城, 布料->綠城, 鐵錠->紫城, 石磚->黃城)
             refining_meta = MATERIAL_REFINING_CITIES.get(mat_type, {})
             refining_city = refining_meta.get("city", "Caerleon")
             refining_city_zh = refining_meta.get("name_zh", refining_city)
             refining_city_short = refining_meta.get("short_name", refining_city)
-            
-            ref_info = mat_prices.get((api_id, refining_city), {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+
+            ref_info = dict(mat_prices.get((api_id, refining_city), {"sell_min": 0, "buy_max": 0, "updated_at": ""}))
             ref_p = ref_info[self.price_basis] if ref_info[self.price_basis] > 0 else ref_info["sell_min"]
             ref_updated_at = ref_info.get("updated_at", "")
 
-            # 若本次 API 暫無產地價格，平滑繼承上次儲存之有效產地行情
-            if ref_p <= 0 and old_item.get("refining_price", 0) > 0:
-                ref_p = old_item.get("refining_price", 0)
+            ref_sells = refining_depth_map.get((refining_city, api_id), [])
+            if ref_p <= 0 and ref_sells:
+                ref_ob_probe = self._calculate_depth_walk(ref_sells, needed_qty=0, gross_qty=0, fallback_price=0)
+                ob_low = ref_ob_probe.get("lowest_price", 0)
+                if ob_low > 0:
+                    ref_p = ob_low
+                    ref_info["sell_min"] = ob_low
+                    latest_ob_ts = max((o.get("updated_at", "") for o in ref_ob_probe.get("sell_orders", [])), default="")
+                    if latest_ob_ts:
+                        ref_updated_at = str(latest_ob_ts).replace("Z", "").split(".")[0]
+
+            # 若本次 API 暫無產地價格，或本地/手動紀錄時間戳較新，保留既有有效產地行情
+            old_ref_p = old_item.get("refining_price", 0)
+            old_ref_ts = old_item.get("refining_updated_at", "")
+            ref_is_manual = False
+            if old_ref_p > 0 and (ref_p <= 0 or _is_newer_ts(old_ref_ts, ref_updated_at)):
+                ref_p = old_ref_p
                 ref_info["sell_min"] = old_item.get("refining_sell_min", ref_p)
                 ref_info["buy_max"] = old_item.get("refining_buy_max", 0)
-                ref_updated_at = old_item.get("refining_updated_at", "")
+                ref_updated_at = old_ref_ts
+                ref_is_manual = bool(old_item.get("refining_is_manual", False))
             elif ref_p <= 0:
                 # 若完全無數據，安全保底退回紅城價
                 ref_p = caer_p
                 ref_updated_at = caer_updated_at
 
             # 計算精煉產地城訂單簿現貨總量
-            ref_sells = refining_depth_map.get((refining_city, api_id), [])
             ref_depth = self._calculate_depth_walk(ref_sells, needed_qty=0, gross_qty=0, fallback_price=ref_p)
             ref_available_qty = ref_depth.get("available_qty", 0)
             if ref_available_qty <= 0 and old_item.get("refining_available_qty", 0) > 0:
@@ -489,10 +537,12 @@ class MarketScanner:
                 s_min = c_data.get("sell_min", 0)
                 b_max = c_data.get("buy_max", 0)
                 c_up = c_data.get("updated_at", "")
-                if s_min <= 0 and old_city_data.get("sell_min", 0) > 0:
-                    s_min = old_city_data.get("sell_min", 0)
+                old_c_s = old_city_data.get("sell_min", 0)
+                old_c_up = old_city_data.get("updated_at", "")
+                if old_c_s > 0 and (s_min <= 0 or _is_newer_ts(old_c_up, c_up)):
+                    s_min = old_c_s
                     b_max = old_city_data.get("buy_max", 0)
-                    c_up = old_city_data.get("updated_at", "")
+                    c_up = old_c_up
                 c_badge, c_level, c_hours = parse_price_age(c_up)
                 all_city_prices[c_name] = {
                     "sell_min": s_min,
@@ -516,6 +566,7 @@ class MarketScanner:
                 "caerleon_age_badge": caer_badge,
                 "caerleon_age_level": caer_level,
                 "caerleon_age_hours": round(caer_hours, 1),
+                "caerleon_is_manual": caer_is_manual,
                 "available_qty": caer_available_qty,
                 "is_depth_sufficient": caer_available_qty > 0,
                 "depth_lowest_price": caer_depth.get("lowest_price", caer_p),
@@ -531,6 +582,7 @@ class MarketScanner:
                 "refining_age_badge": ref_badge,
                 "refining_age_level": ref_level,
                 "refining_age_hours": round(ref_hours, 1),
+                "refining_is_manual": ref_is_manual,
                 "refining_available_qty": ref_available_qty,
                 "refining_is_depth_sufficient": ref_available_qty > 0,
                 "refining_depth_lowest_price": ref_depth.get("lowest_price", ref_p),
@@ -609,6 +661,138 @@ class MarketScanner:
             "royal_is_depth_sufficient": (royal_craftable_qty >= 1),
         }
 
+    def _sync_materials_to_equipments(self, mat_dict: Dict[tuple, Dict[str, Any]]) -> None:
+        """將最新材料字典同步至所有裝備快取並重算成本與利潤指標"""
+        with self._cache_lock:
+            if not self.equipment_cache:
+                return
+            for eq in self.equipment_cache:
+                recipe = eq.get("recipe") or {}
+                tier = str(eq.get("tier", ""))
+                if not recipe or not tier:
+                    continue
+                mat_res = self._compute_equipment_materials(recipe, tier, mat_dict)
+                eq["raw_cost"] = mat_res["raw_cost"]
+                eq["craftable_qty"] = mat_res["craftable_qty"]
+                eq["is_depth_sufficient"] = mat_res["is_depth_sufficient"]
+                eq["royal_raw_cost"] = mat_res["royal_raw_cost"]
+                eq["royal_mats_breakdown"] = mat_res["royal_mats_breakdown"]
+                eq["royal_craftable_qty"] = mat_res["royal_craftable_qty"]
+                eq["royal_is_depth_sufficient"] = mat_res["royal_is_depth_sufficient"]
+
+                re_info = eq.get("rune_enchant")
+                if isinstance(re_info, dict) and re_info.get("applicable") and tier.endswith(".1"):
+                    flat_tier = f"{tier.split('.')[0]}.0"
+                    flat_res = self._compute_equipment_materials(recipe, flat_tier, mat_dict)
+                    if flat_res["raw_cost"] > 0:
+                        re_info["flat_raw_cost"] = flat_res["raw_cost"]
+                    if flat_res["royal_raw_cost"] > 0:
+                        re_info["royal_flat_raw_cost"] = flat_res["royal_raw_cost"]
+
+            self.recalculate_all_equipments()
+
+    def update_manual_material_price(self, mat_type: str, tier: str, city_scope: str, price: int) -> Optional[Dict[str, Any]]:
+        """手動覆寫單項原物料報價 (price > 0 鎖定較新時間戳避免被舊 API 覆蓋；price == 0 清除手動標記)"""
+        mat_type = str(mat_type or "").strip().upper()
+        tier = str(tier or "").strip()
+        city_scope = str(city_scope or "").strip().lower()
+        price = int(price)
+
+        if mat_type not in MATERIAL_TYPES:
+            raise ValueError(f"不支援的材料類型: {mat_type}")
+        if tier not in TIERS:
+            raise ValueError(f"不支援的材料階級: {tier}")
+        if city_scope not in ("refining", "caerleon"):
+            raise ValueError(f"不支援的城市範圍: {city_scope}")
+        if price < 0:
+            raise ValueError("價格不可為負數")
+
+        if not self.materials_cache:
+            self.load_materials_cache()
+
+        updated_item = None
+        with self._cache_lock:
+            for item in self.materials_cache:
+                if item.get("mat_type") == mat_type and str(item.get("tier")) == tier:
+                    updated_item = item
+                    break
+
+            if updated_item is None:
+                return None
+
+            refining_city = updated_item.get("refining_city") or MATERIAL_REFINING_CITIES.get(mat_type, {}).get("city", "Caerleon")
+            city_prices = updated_item.setdefault("city_prices", {})
+
+            if price > 0:
+                now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+                badge, lvl, hrs = parse_price_age(now_iso)
+                if city_scope == "refining":
+                    updated_item["refining_price"] = price
+                    updated_item["refining_sell_min"] = price
+                    updated_item["refining_updated_at"] = now_iso
+                    updated_item["refining_age_badge"] = badge
+                    updated_item["refining_age_level"] = lvl
+                    updated_item["refining_age_hours"] = round(hrs, 1)
+                    updated_item["refining_is_manual"] = True
+                    updated_item["refining_depth_lowest_price"] = price
+                    updated_item["refining_available_qty"] = max(int(updated_item.get("refining_available_qty", 0) or 0), 9999)
+                    updated_item["refining_is_depth_sufficient"] = True
+                    c_entry = city_prices.setdefault(refining_city, {"sell_min": 0, "buy_max": 0, "updated_at": "", "age_badge": "無記錄", "age_level": "unknown"})
+                    c_entry["sell_min"] = price
+                    c_entry["updated_at"] = now_iso
+                    c_entry["age_badge"] = badge
+                    c_entry["age_level"] = lvl
+                else:
+                    updated_item["price"] = price
+                    updated_item["caerleon_price"] = price
+                    updated_item["sell_min"] = price
+                    updated_item["caerleon_updated_at"] = now_iso
+                    updated_item["caerleon_age_badge"] = badge
+                    updated_item["caerleon_age_level"] = lvl
+                    updated_item["caerleon_age_hours"] = round(hrs, 1)
+                    updated_item["caerleon_is_manual"] = True
+                    updated_item["depth_lowest_price"] = price
+                    updated_item["available_qty"] = max(int(updated_item.get("available_qty", 0) or 0), 9999)
+                    updated_item["is_depth_sufficient"] = True
+                    c_entry = city_prices.setdefault("Caerleon", {"sell_min": 0, "buy_max": 0, "updated_at": "", "age_badge": "無記錄", "age_level": "unknown"})
+                    c_entry["sell_min"] = price
+                    c_entry["updated_at"] = now_iso
+                    c_entry["age_badge"] = badge
+                    c_entry["age_level"] = lvl
+
+                caer_p = updated_item.get("caerleon_price", 0) or 0
+                ref_p = updated_item.get("refining_price", 0) or 0
+                price_diff = caer_p - ref_p if (caer_p > 0 and ref_p > 0) else 0
+                updated_item["price_diff"] = price_diff
+                updated_item["price_diff_pct"] = round((price_diff / caer_p) * 100, 1) if caer_p > 0 and price_diff > 0 else 0.0
+            else:
+                if city_scope == "refining":
+                    updated_item["refining_updated_at"] = ""
+                    updated_item["refining_is_manual"] = False
+                    updated_item["refining_age_badge"] = "無記錄"
+                    updated_item["refining_age_level"] = "unknown"
+                    updated_item["refining_age_hours"] = 999.0
+                    if refining_city in city_prices:
+                        city_prices[refining_city]["updated_at"] = ""
+                        city_prices[refining_city]["age_badge"] = "無記錄"
+                        city_prices[refining_city]["age_level"] = "unknown"
+                else:
+                    updated_item["caerleon_updated_at"] = ""
+                    updated_item["caerleon_is_manual"] = False
+                    updated_item["caerleon_age_badge"] = "無記錄"
+                    updated_item["caerleon_age_level"] = "unknown"
+                    updated_item["caerleon_age_hours"] = 999.0
+                    if "Caerleon" in city_prices:
+                        city_prices["Caerleon"]["updated_at"] = ""
+                        city_prices["Caerleon"]["age_badge"] = "無記錄"
+                        city_prices["Caerleon"]["age_level"] = "unknown"
+
+            self.save_materials_cache(self.materials_cache)
+            mat_dict = {(m["mat_type"], m["tier"]): m for m in self.materials_cache}
+            self._sync_materials_to_equipments(mat_dict)
+
+        return updated_item
+
     def refresh_materials_only(self) -> Dict[str, Any]:
         """獨立主動更新跨城材料行情與訂單簿深度 (極速 ~1-2 秒)，同步重算裝備成本並持久化儲存"""
         t_start = time.time()
@@ -617,31 +801,7 @@ class MarketScanner:
             materials_list = list(mat_dict.values())
             with self._cache_lock:
                 self.materials_cache = materials_list
-                if self.equipment_cache:
-                    for eq in self.equipment_cache:
-                        recipe = eq.get("recipe") or {}
-                        tier = str(eq.get("tier", ""))
-                        if not recipe or not tier:
-                            continue
-                        mat_res = self._compute_equipment_materials(recipe, tier, mat_dict)
-                        eq["raw_cost"] = mat_res["raw_cost"]
-                        eq["craftable_qty"] = mat_res["craftable_qty"]
-                        eq["is_depth_sufficient"] = mat_res["is_depth_sufficient"]
-                        eq["royal_raw_cost"] = mat_res["royal_raw_cost"]
-                        eq["royal_mats_breakdown"] = mat_res["royal_mats_breakdown"]
-                        eq["royal_craftable_qty"] = mat_res["royal_craftable_qty"]
-                        eq["royal_is_depth_sufficient"] = mat_res["royal_is_depth_sufficient"]
-
-                        re_info = eq.get("rune_enchant")
-                        if isinstance(re_info, dict) and re_info.get("applicable") and tier.endswith(".1"):
-                            flat_tier = f"{tier.split('.')[0]}.0"
-                            flat_res = self._compute_equipment_materials(recipe, flat_tier, mat_dict)
-                            if flat_res["raw_cost"] > 0:
-                                re_info["flat_raw_cost"] = flat_res["raw_cost"]
-                            if flat_res["royal_raw_cost"] > 0:
-                                re_info["royal_flat_raw_cost"] = flat_res["royal_raw_cost"]
-
-                    self.recalculate_all_equipments()
+                self._sync_materials_to_equipments(mat_dict)
 
             elapsed = time.time() - t_start
             

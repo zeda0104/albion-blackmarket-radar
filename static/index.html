@@ -1678,7 +1678,16 @@
                          title="全選 / 全不選">
                   <span>待製作裝備清單 ({{ batchList.length }} 款，已勾選 {{ selectedBatchCount }} 款)</span>
                 </div>
-                <div class="flex items-center space-x-1.5 font-normal">
+                <div class="flex flex-wrap items-center space-x-1.5 font-normal">
+                  <label v-if="hasBatchRuneItems"
+                         class="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-purple-950/70 hover:bg-purple-900/70 text-purple-200 border border-purple-700/60 text-[11px] cursor-pointer transition"
+                         title="一鍵開啟或關閉採購清單內所有 .1 裝備的符石附魔製程">
+                    <input type="checkbox"
+                           :checked="isAllBatchRuneEnabled"
+                           @change="toggleAllBatchRunes($event.target.checked)"
+                           class="rounded bg-albion-panel text-purple-500 focus:ring-0 w-3.5 h-3.5 cursor-pointer">
+                    <span>🔮 全體使用符石</span>
+                  </label>
                   <button @click="toggleSelectAllBatch(true)" class="px-2 py-0.5 rounded bg-albion-panel hover:bg-albion-hover text-indigo-300 border border-indigo-700/50 text-[11px] transition">全選</button>
                   <button @click="toggleSelectAllBatch(false)" class="px-2 py-0.5 rounded bg-albion-panel hover:bg-albion-hover text-gray-400 border border-gray-700 text-[11px] transition">全不選</button>
                 </div>
@@ -1706,10 +1715,16 @@
                                 :class="b.is_royal ? 'bg-amber-950 text-amber-300 border border-amber-800' : 'bg-rose-950 text-rose-300 border border-rose-800'">
                             {{ b.craft_city_icon || (b.is_royal ? '🏰' : '🦹') }} {{ b.craft_city_zh || '紅城' }}
                           </span>
-                          <!-- 🔮 符石附魔提示標籤 -->
-                          <span v-if="getBatchItemRuneEnchant(b)" class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-purple-950 text-purple-300 border border-purple-800 shadow-sm"
-                                :title="`✨ 此裝備符石附魔比直搓更賺，採購單已自動分拆為 .0 原料 + 符石！\n單件省下: +${formatNumber(getBatchItemRuneEnchant(b).savedSilver)} 銀`">
-                            ✨ 工坊附魔 (省 {{ formatNumber(getBatchItemRuneEnchant(b).savedSilver) }}銀/件)
+                          <!-- 🔮 符石附魔狀態標籤 -->
+                          <span v-if="getBatchItemRuneInfo(b) && getBatchItemRuneInfo(b).useRune"
+                                class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-purple-950 text-purple-300 border border-purple-800 shadow-sm"
+                                :title="`✨ 目前使用「.0 製作 + 符石附魔」，採購單已拆分為 .0 原料 + ${getBatchItemRuneInfo(b).runeCount} 顆符石/件`">
+                            ✨ 工坊附魔 ({{ getBatchItemRuneInfo(b).diffSilver >= 0 ? `省 ${formatNumber(getBatchItemRuneInfo(b).diffSilver)}` : `多花 ${formatNumber(Math.abs(getBatchItemRuneInfo(b).diffSilver))}` }}銀/件)
+                          </span>
+                          <span v-else-if="getBatchItemRuneInfo(b)"
+                                class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600/80"
+                                :title="`⚒️ 目前直接採購 .1 附魔原料製作，不使用符石`">
+                            ⚒️ 直搓 .1 (不用符石)
                           </span>
                         </div>
                         <div class="flex items-center space-x-2 text-[11px] text-gray-400 mt-0.5">
@@ -1722,8 +1737,8 @@
                       </div>
                     </div>
 
-                    <!-- 數量與專注模式調整 -->
-                    <div class="flex items-center space-x-2.5">
+                    <!-- 數量、專注與符石模式調整 -->
+                    <div class="flex flex-wrap items-center gap-2">
                       <div class="flex items-center space-x-1">
                         <button @click="updateBatchQty(idx, -5)" class="w-6 h-6 rounded bg-albion-card hover:bg-albion-panel border border-albion-border text-gray-300 text-xs font-bold">-5</button>
                         <button @click="updateBatchQty(idx, -1)" class="w-6 h-6 rounded bg-albion-card hover:bg-albion-panel border border-albion-border text-gray-300 text-xs font-bold">-1</button>
@@ -1731,6 +1746,16 @@
                         <button @click="updateBatchQty(idx, 1)" class="w-6 h-6 rounded bg-albion-card hover:bg-albion-panel border border-albion-border text-gray-300 text-xs font-bold">+1</button>
                         <button @click="updateBatchQty(idx, 5)" class="w-6 h-6 rounded bg-albion-card hover:bg-albion-panel border border-albion-border text-gray-300 text-xs font-bold">+5</button>
                       </div>
+
+                      <button v-if="getBatchItemRuneInfo(b)"
+                              @click="toggleBatchItemRune(b)"
+                              class="py-1 px-2 rounded border text-xs font-bold transition"
+                              :class="getBatchItemRuneInfo(b).useRune
+                                ? 'bg-purple-950/80 hover:bg-purple-900 text-purple-200 border-purple-600/80'
+                                : 'bg-albion-card hover:bg-albion-panel text-gray-300 border-albion-border'"
+                              :title="`點擊切換：${getBatchItemRuneInfo(b).useRune ? '改為直搓 .1（不使用符石）' : '改為製作 .0 + 符石附魔'}\n單件成本差: ${getBatchItemRuneInfo(b).diffSilver >= 0 ? '用符石省 ' + formatNumber(getBatchItemRuneInfo(b).diffSilver) : '用符石多花 ' + formatNumber(Math.abs(getBatchItemRuneInfo(b).diffSilver))} 銀`">
+                        {{ getBatchItemRuneInfo(b).useRune ? '🔮 用符石' : '⚒️ 不用符石' }}
+                      </button>
 
                       <select v-model="b.costMode" class="py-1 px-2 bg-albion-card border border-albion-border rounded text-xs font-medium"
                               :class="b.costMode === 'focus' ? 'text-sky-300' : 'text-gray-300'">
@@ -2127,7 +2152,7 @@
             <div class="flex items-center space-x-2">
               <span class="text-base">⚠️</span>
               <span>
-                偵測到部分材料報價已是 <strong>{{ materialsExpiredCount > 0 ? '3天前以上' : '1天前' }}</strong> 的歷史存檔，若要取得最新各城交易盤口與精準價差，建議點擊上方 <strong>【主動更新跨城行情】</strong>。
+                偵測到部分材料報價已是 <strong>{{ materialsExpiredCount > 0 ? '3天前以上' : '1天前' }}</strong> 的歷史存檔，若要取得最新各城交易盤口與精準價差，建議點擊上方 <strong>【主動更新跨城行情】</strong>；若 AODP 尚未同步該城（如白城），也可直接點擊單價旁的 <strong>✏️</strong> 手動填入遊戲內最新價格。
               </span>
             </div>
             <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0">
@@ -2162,8 +2187,25 @@
                   </div>
                   <div v-else class="text-[10px] text-gray-500 mt-0.5">價差不大</div>
                 </div>
-                <div class="text-right font-mono space-y-0.5">
-                  <div class="flex items-center justify-end space-x-1">
+                <div class="text-right font-mono space-y-1">
+                  <!-- 產地城行 -->
+                  <div v-if="editingMatKey === `${m.mat_type}_${m.tier}_refining`" class="flex items-center justify-end space-x-1">
+                    <span class="text-[10px] text-amber-300">{{ m.refining_city_short || '產地' }}:</span>
+                    <input type="number" min="1" v-model.number="editingMatPrice"
+                           @keyup.enter="saveManualMaterialPrice(m, 'refining')"
+                           @keyup.esc="cancelEditMaterialPrice"
+                           class="w-20 px-1.5 py-0.5 bg-albion-card border border-amber-500 rounded text-white text-right text-xs font-mono focus:outline-none">
+                    <button @click.stop="saveManualMaterialPrice(m, 'refining')" :disabled="isSavingManualMat" title="儲存手動價格"
+                            class="px-1.5 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold">✓</button>
+                    <button v-if="m.refining_is_manual" @click.stop="saveManualMaterialPrice(m, 'refining', true)" :disabled="isSavingManualMat" title="清除手動鎖定並重抓 API"
+                            class="px-1.5 py-0.5 rounded bg-amber-800 hover:bg-amber-700 text-amber-100 text-[10px] font-bold">🔄</button>
+                    <button @click.stop="cancelEditMaterialPrice" title="取消"
+                            class="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-[10px] font-bold">✕</button>
+                  </div>
+                  <div v-else class="flex items-center justify-end space-x-1">
+                    <span v-if="m.refining_is_manual"
+                          class="text-[9px] px-1 py-0.2 rounded bg-amber-950/90 text-amber-300 border border-amber-700/70 font-sans font-bold"
+                          title="手動輸入覆寫之即時報價">手動</span>
                     <span v-if="m.refining_updated_at"
                           class="text-[9px] px-1 py-0.2 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block leading-tight"
                           :class="getPriceAgeBadgeClass(formatMaterialAge(m.refining_updated_at).level)"
@@ -2173,11 +2215,31 @@
                     <span class="text-xs font-bold text-amber-300" :title="'產地城 (' + (m.refining_city_short || m.refining_city) + ') 售價'">
                       {{ m.refining_city_short || '產地' }}: {{ m.refining_price > 0 ? formatNumber(m.refining_price) : '-' }}
                     </span>
+                    <button @click.stop="startEditMaterialPrice(m, 'refining')"
+                            title="手動輸入產地價格"
+                            class="px-1 py-0.2 rounded bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-800/80 text-[9px] font-bold">✏️</button>
                     <button @click.stop="openMaterialDepthModal(m, m.refining_city, m.refining_city_zh)" 
                             title="查看產地盤口深度明細" 
                             class="px-1 py-0.2 rounded bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-800 text-[9px] font-bold">🔍</button>
                   </div>
-                  <div class="flex items-center justify-end space-x-1">
+                  <!-- 紅城行 -->
+                  <div v-if="editingMatKey === `${m.mat_type}_${m.tier}_caerleon`" class="flex items-center justify-end space-x-1">
+                    <span class="text-[10px] text-gray-300">紅城:</span>
+                    <input type="number" min="1" v-model.number="editingMatPrice"
+                           @keyup.enter="saveManualMaterialPrice(m, 'caerleon')"
+                           @keyup.esc="cancelEditMaterialPrice"
+                           class="w-20 px-1.5 py-0.5 bg-albion-card border border-indigo-500 rounded text-white text-right text-xs font-mono focus:outline-none">
+                    <button @click.stop="saveManualMaterialPrice(m, 'caerleon')" :disabled="isSavingManualMat" title="儲存手動價格"
+                            class="px-1.5 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold">✓</button>
+                    <button v-if="m.caerleon_is_manual" @click.stop="saveManualMaterialPrice(m, 'caerleon', true)" :disabled="isSavingManualMat" title="清除手動鎖定並重抓 API"
+                            class="px-1.5 py-0.5 rounded bg-amber-800 hover:bg-amber-700 text-amber-100 text-[10px] font-bold">🔄</button>
+                    <button @click.stop="cancelEditMaterialPrice" title="取消"
+                            class="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-[10px] font-bold">✕</button>
+                  </div>
+                  <div v-else class="flex items-center justify-end space-x-1">
+                    <span v-if="m.caerleon_is_manual"
+                          class="text-[9px] px-1 py-0.2 rounded bg-amber-950/90 text-amber-300 border border-amber-700/70 font-sans font-bold"
+                          title="手動輸入覆寫之即時報價">手動</span>
                     <span v-if="m.caerleon_updated_at"
                           class="text-[9px] px-1 py-0.2 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block leading-tight"
                           :class="getPriceAgeBadgeClass(formatMaterialAge(m.caerleon_updated_at).level)"
@@ -2187,6 +2249,9 @@
                     <span class="text-[10px] text-gray-400" title="紅城本地出售價">
                       紅城: {{ m.sell_min > 0 ? formatNumber(m.sell_min) : '-' }}
                     </span>
+                    <button @click.stop="startEditMaterialPrice(m, 'caerleon')"
+                            title="手動輸入紅城價格"
+                            class="px-1 py-0.2 rounded bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-800/80 text-[9px] font-bold">✏️</button>
                     <button @click.stop="openMaterialDepthModal(m, 'Caerleon', '紅城 (Caerleon)')" 
                             title="查看紅城本地盤口深度明細" 
                             class="px-1 py-0.2 rounded bg-indigo-950 hover:bg-indigo-900 text-indigo-300 border border-indigo-800 text-[9px] font-bold">🔍</button>
@@ -3139,6 +3204,73 @@
           }
         };
 
+        // ✏️ 手動覆寫單項原物料即時價格 (解決 AODP 缺價/未同步問題)
+        const editingMatKey = ref(null);
+        const editingMatPrice = ref(null);
+        const isSavingManualMat = ref(false);
+
+        const startEditMaterialPrice = (m, cityScope = 'refining') => {
+          editingMatKey.value = `${m.mat_type}_${m.tier}_${cityScope}`;
+          editingMatPrice.value = cityScope === 'refining'
+            ? (m.refining_price || 0)
+            : (m.caerleon_price || m.sell_min || 0);
+        };
+
+        const cancelEditMaterialPrice = () => {
+          editingMatKey.value = null;
+          editingMatPrice.value = null;
+        };
+
+        const saveManualMaterialPrice = async (m, cityScope = 'refining', resetToApi = false) => {
+          if (isSavingManualMat.value) return;
+          const priceVal = resetToApi ? 0 : parseInt(editingMatPrice.value, 10);
+          if (!resetToApi && (isNaN(priceVal) || priceVal <= 0)) {
+            alert('請輸入大於 0 的有效價格！');
+            return;
+          }
+          isSavingManualMat.value = true;
+          try {
+            const res = await fetch('/api/materials/manual-price', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mat_type: m.mat_type,
+                tier: m.tier,
+                city_scope: cityScope,
+                price: priceVal
+              })
+            });
+            if (!res.ok) {
+              const errText = await res.text();
+              throw new Error(`HTTP ${res.status}: ${errText}`);
+            }
+            const data = await res.json();
+            if (data.success && data.materials) {
+              materials.value = data.materials;
+              localStorage.setItem('albion_materials_cache', JSON.stringify(data.materials));
+              cancelEditMaterialPrice();
+              if (resetToApi) {
+                copyTextWithFeedback(`已重設 T${m.tier} ${m.mat_name} 手動鎖定`, '重抓取 API');
+                isSavingManualMat.value = false;
+                await refreshMaterials();
+                return;
+              }
+              copyTextWithFeedback(
+                `T${m.tier} ${m.mat_name} 已更新為 ${formatNumber(priceVal)} 銀`,
+                '手動價格已保存'
+              );
+              if (equipments.value.length > 0) {
+                await loadRadarData();
+              }
+            }
+          } catch (e) {
+            console.error('儲存手動材料價格失敗:', e);
+            alert('儲存手動材料價格失敗: ' + (e.message || e));
+          } finally {
+            isSavingManualMat.value = false;
+          }
+        };
+
         const ledgerRecords = ref([]);
         const ledgerSummary = ref({ total_income: 0, total_expense: 0, net_profit: 0 });
 
@@ -3852,14 +3984,52 @@
           localStorage.setItem('albion_batch_list', JSON.stringify(batchList.value));
         };
 
+        const isBatchItemApplicableForRune = (b, eq = null) => {
+          if (!b) return false;
+          const fullEq = eq || equipments.value.find(e => e.api_id === b.api_id);
+          return !!(fullEq && fullEq.rune_enchant && fullEq.rune_enchant.applicable);
+        };
+
+        const isBatchItemUsingRune = (b, eq = null) => {
+          if (!b) return false;
+          const fullEq = eq || equipments.value.find(e => e.api_id === b.api_id);
+          if (!fullEq || !fullEq.rune_enchant || !fullEq.rune_enchant.applicable) return false;
+          if (b.useRune === true) return true;
+          if (b.useRune === false) return false;
+          const isRoyal = b.is_royal || (b.craft_city && b.craft_city !== 'Caerleon');
+          return !!(isRoyal ? fullEq.rune_enchant.royal_is_cheaper : fullEq.rune_enchant.is_cheaper);
+        };
+
+        const getBatchItemJournalsFilled = (fullEq, useRuneEnchant) => {
+          if (!fullEq || !fullEq.journal) return 0;
+          let singleFilled = fullEq.journal.journals_filled || 0;
+          if (fullEq.tier && String(fullEq.tier).endsWith('.1')) {
+            let baseFilled = singleFilled;
+            if (fullEq.journal.base_journals_filled !== undefined) {
+              baseFilled = fullEq.journal.base_journals_filled;
+            } else if (fullEq.journal.is_rune_enchant) {
+              baseFilled = singleFilled;
+            } else if (fullEq.journal.enchant_mult && fullEq.journal.enchant_mult > 1.0) {
+              baseFilled = singleFilled / fullEq.journal.enchant_mult;
+            } else {
+              baseFilled = singleFilled / 1.5;
+            }
+            singleFilled = useRuneEnchant ? baseFilled : (baseFilled * 1.5);
+          }
+          return singleFilled;
+        };
+
         const getBatchItemProfit = (b) => {
           const fullEq = equipments.value.find(e => e.api_id === b.api_id);
           if (!fullEq) return { unitProfit: 0, subtotalProfit: 0, roi: '0.0', unitCost: 0, subtotalCost: 0, subtotalRev: 0 };
           const isFocus = b.costMode === 'focus';
           const isRoyal = b.is_royal || (b.craft_city && b.craft_city !== 'Caerleon');
           const qty = b.qty || 1;
+          const runeOverride = isBatchItemApplicableForRune(b, fullEq) ? isBatchItemUsingRune(b, fullEq) : null;
 
-          let unitCost = isRoyal ? getRoyalItemCost(fullEq, isFocus) : getItemCost(fullEq, isFocus);
+          let unitCost = isRoyal
+            ? getRoyalItemCost(fullEq, isFocus, runeOverride)
+            : getItemCost(fullEq, isFocus, runeOverride);
           const stationFee = isRoyal ? 0 : getItemStationFee(fullEq);
           const effectiveUnitCost = unitCost + (enableStationFee.value ? stationFee : 0);
 
@@ -3867,7 +4037,16 @@
           const orderFeeFactor = 1.0 - ((instantTaxPct.value + orderFeePct.value) / 100.0);
           const unitRev = Math.round(ordP * orderFeeFactor);
 
-          const journalSubsidy = (journalSubsidyMode.value !== 'off') ? getItemJournalSubsidy(fullEq) : 0;
+          let journalSubsidy = 0;
+          if (journalSubsidyMode.value !== 'off') {
+            if (isBatchItemApplicableForRune(b, fullEq) && fullEq.journal && fullEq.journal.unit_net_journal !== undefined) {
+              const filled = getBatchItemJournalsFilled(fullEq, !!runeOverride);
+              journalSubsidy = Math.round(filled * fullEq.journal.unit_net_journal);
+            } else {
+              journalSubsidy = getItemJournalSubsidy(fullEq);
+            }
+          }
+
           const unitProfit = unitRev - effectiveUnitCost + journalSubsidy;
           const subtotalProfit = unitProfit * qty;
           const subtotalCost = effectiveUnitCost * qty;
@@ -3884,25 +4063,62 @@
           };
         };
 
-        const getBatchItemRuneEnchant = (b) => {
+        const getBatchItemRuneInfo = (b) => {
           const fullEq = equipments.value.find(e => e.api_id === b.api_id);
           if (!fullEq || !fullEq.rune_enchant || !fullEq.rune_enchant.applicable) return null;
           const isRoyal = b.is_royal || (b.craft_city && b.craft_city !== 'Caerleon');
-          const isCheaper = isRoyal ? fullEq.rune_enchant.royal_is_cheaper : fullEq.rune_enchant.is_cheaper;
-          if (!isCheaper) return null;
+          const useRune = isBatchItemUsingRune(b, fullEq);
+          const directCostNf = isRoyal
+            ? (fullEq.rune_enchant.royal_direct_cost_no_focus || 0)
+            : (fullEq.rune_enchant.direct_cost_no_focus || 0);
+          const enchantCostNf = isRoyal
+            ? (fullEq.rune_enchant.royal_enchant_cost_no_focus || 0)
+            : (fullEq.rune_enchant.enchant_cost_no_focus || 0);
+          const diffSilver = (directCostNf > 0 && enchantCostNf > 0) ? (directCostNf - enchantCostNf) : 0;
           return {
+            useRune,
+            isCheaper: !!(isRoyal ? fullEq.rune_enchant.royal_is_cheaper : fullEq.rune_enchant.is_cheaper),
             savedSilver: isRoyal ? fullEq.rune_enchant.royal_saved_silver : fullEq.rune_enchant.saved_silver,
+            diffSilver,
             runeCount: fullEq.rune_enchant.rune_count,
             runePrice: fullEq.rune_enchant.rune_price,
             runeId: fullEq.rune_enchant.rune_id
           };
         };
 
+        const getBatchItemRuneEnchant = (b) => {
+          const info = getBatchItemRuneInfo(b);
+          return (info && info.useRune) ? info : null;
+        };
+
+        const toggleBatchItemRune = (b) => {
+          if (!isBatchItemApplicableForRune(b)) return;
+          b.useRune = !isBatchItemUsingRune(b);
+          localStorage.setItem('albion_batch_list', JSON.stringify(batchList.value));
+        };
+
+        const hasBatchRuneItems = computed(() => {
+          return batchList.value.some(b => isBatchItemApplicableForRune(b));
+        });
+
+        const isAllBatchRuneEnabled = computed(() => {
+          const runeItems = batchList.value.filter(b => isBatchItemApplicableForRune(b));
+          return runeItems.length > 0 && runeItems.every(b => isBatchItemUsingRune(b));
+        });
+
+        const toggleAllBatchRunes = (enabled) => {
+          batchList.value.forEach(b => {
+            if (isBatchItemApplicableForRune(b)) {
+              b.useRune = !!enabled;
+            }
+          });
+          localStorage.setItem('albion_batch_list', JSON.stringify(batchList.value));
+        };
+
         const getBatchItemFocus = (b) => {
           if (!b) return { unitFocus: 0, subtotalFocus: 0, potentialSubtotalFocus: 0, isFocus: false, useRuneEnchant: false, effectiveCraftTier: '4.0', inner: 100, outer: 100, eff: 0, mutualSpecSum: 100 };
           const fullEq = equipments.value.find(e => e.api_id === b.api_id);
-          const isRoyal = b.is_royal || (b.craft_city && b.craft_city !== 'Caerleon');
-          const useRuneEnchant = !!(fullEq && fullEq.rune_enchant && (isRoyal ? fullEq.rune_enchant.royal_is_cheaper : fullEq.rune_enchant.is_cheaper));
+          const useRuneEnchant = isBatchItemUsingRune(b, fullEq);
           const effectiveCraftTier = useRuneEnchant ? (String(b.tier || '4.0').split('.')[0] + '.0') : (b.tier || '4.0');
           const { eff, inner, outer, mutualSpecSum } = getItemFocusEfficiency(fullEq || b);
           const unitFocus = getItemFocusCost(fullEq || b, effectiveCraftTier);
@@ -4091,7 +4307,7 @@
               : getItemRrr(fullEq, isFocus);
             const qty = bItem.qty || 1;
 
-            const useRuneEnchant = fullEq.rune_enchant && (isRoyal ? fullEq.rune_enchant.royal_is_cheaper : fullEq.rune_enchant.is_cheaper);
+            const useRuneEnchant = isBatchItemUsingRune(bItem, fullEq);
             const effectiveCraftTier = useRuneEnchant ? (fullEq.tier.split('.')[0] + '.0') : fullEq.tier;
 
             for (const [matType, countPerPiece] of Object.entries(fullEq.recipe)) {
@@ -4330,11 +4546,15 @@
           return Math.round(totalIv * 0.1125 * (feeRate / 100.0));
         };
 
-        // 取得動態成本 (自動計算每日加成與符石附魔最優路徑)
-        const getItemCost = (item, isFocus) => {
+        // 取得動態成本 (自動計算每日加成與符石附魔最優路徑，支援 forceRune 顯式開關)
+        const getItemCost = (item, isFocus, forceRune = null) => {
           if (!item) return 0;
-          if (item.rune_enchant && item.rune_enchant.is_cheaper) {
-            return isFocus ? item.rune_enchant.enchant_cost_focus : item.rune_enchant.enchant_cost_no_focus;
+          const useRune = (forceRune !== null && forceRune !== undefined)
+            ? !!(forceRune && item.rune_enchant && item.rune_enchant.applicable)
+            : !!(item.rune_enchant && item.rune_enchant.is_cheaper);
+          if (useRune) {
+            const c = isFocus ? item.rune_enchant.enchant_cost_focus : item.rune_enchant.enchant_cost_no_focus;
+            if (c > 0) return c;
           }
           if (!item.raw_cost || item.raw_cost <= 0) return 0;
           const rrr = getItemRrr(item, isFocus);
@@ -4792,6 +5012,7 @@
               craft_city_zh: '紅城 (Caerleon)',
               craft_city_icon: '🦹',
               is_royal: false,
+              useRune: null,
               selected: true
             });
           }
@@ -4870,24 +5091,14 @@
             estOrderRev += itemOrdRev;
             totalRevenue += itemOrdRev;
 
-            // 判斷該 .1 裝備是否以符石附魔較划算
-            const useRuneEnchant = fullEq.rune_enchant && (isRoyal ? fullEq.rune_enchant.royal_is_cheaper : fullEq.rune_enchant.is_cheaper);
+            // 判斷該 .1 裝備是否使用符石附魔（支援採購清單逐筆或全體開關）
+            const useRuneEnchant = isBatchItemUsingRune(bItem, fullEq);
             const effectiveCraftTier = useRuneEnchant ? (fullEq.tier.split('.')[0] + '.0') : fullEq.tier;
 
             // 統計滿日誌本數
             if (fullEq.journal) {
               const jName = fullEq.journal.journal_name;
-              // 🔴 關鍵修正：若走符石附魔，裝備在工坊製造時是 .0 裝備，聲望為 .0 基準聲望 (1.0x)！
-              let singleFilled = fullEq.journal.journals_filled || 0;
-              if (useRuneEnchant) {
-                if (fullEq.journal.base_journals_filled !== undefined) {
-                  singleFilled = fullEq.journal.base_journals_filled;
-                } else if (fullEq.journal.enchant_mult && fullEq.journal.enchant_mult > 1.0) {
-                  singleFilled = singleFilled / fullEq.journal.enchant_mult;
-                } else if (fullEq.tier && fullEq.tier.endsWith('.1')) {
-                  singleFilled = singleFilled / 1.5;
-                }
-              }
+              const singleFilled = getBatchItemJournalsFilled(fullEq, useRuneEnchant);
               const jFilled = singleFilled * qty;
               journalSummary[jName] = (journalSummary[jName] || 0) + jFilled;
             }
@@ -5148,9 +5359,13 @@
           let text = `【阿爾比恩 批量採購與製造清單 (掛單制)】\n`;
           text += `出貨模式: 批量掛單制 (手續費 6.5%)\n`;
           text += `製造裝備項目 (${batchList.value.length} 款，共 ${bd.totalPieces} 件):\n`;
-          batchList.value.forEach(b => {
-            const rEnchant = getBatchItemRuneEnchant(b);
-            const enchantNote = rEnchant ? ` - ✨建議搓.0後工坊附魔 (省${formatNumber(rEnchant.savedSilver)}銀/件)` : '';
+          activeBatch.forEach(b => {
+            const rInfo = getBatchItemRuneInfo(b);
+            const enchantNote = rInfo
+              ? (rInfo.useRune
+                ? ` - ✨使用符石附魔 (省${formatNumber(rInfo.diffSilver)}銀/件)`
+                : ` - ⚒️直搓.1不使用符石`)
+              : '';
             const fInfo = getBatchItemFocus(b);
             const focusNote = b.costMode === 'focus' ? `, 耗專注 ${formatNumber(fInfo.unitFocus)}/件 (共 ${formatNumber(fInfo.subtotalFocus)} 點)` : '';
             text += `  • ${b.name} x ${b.qty} 件 [${b.craft_city_zh || '紅城'}, ${b.costMode === 'focus' ? '下專注' : '無專注'}${focusNote}${enchantNote}]\n`;
@@ -5360,10 +5575,14 @@
           return 'bg-red-950 text-red-300 border-red-700/60';
         };
 
-        const getRoyalItemCost = (item, isFocus) => {
+        const getRoyalItemCost = (item, isFocus, forceRune = null) => {
           if (!item) return 0;
-          if (item.rune_enchant && item.rune_enchant.royal_is_cheaper) {
-            return isFocus ? item.rune_enchant.royal_enchant_cost_focus : item.rune_enchant.royal_enchant_cost_no_focus;
+          const useRune = (forceRune !== null && forceRune !== undefined)
+            ? !!(forceRune && item.rune_enchant && item.rune_enchant.applicable)
+            : !!(item.rune_enchant && item.rune_enchant.royal_is_cheaper);
+          if (useRune) {
+            const c = isFocus ? item.rune_enchant.royal_enchant_cost_focus : item.rune_enchant.royal_enchant_cost_no_focus;
+            if (c > 0) return c;
           }
           const raw = item.royal_raw_cost || item.raw_cost || 0;
           if (raw <= 0) return 0;
@@ -5606,6 +5825,7 @@
               craft_city_zh: craftCityZh,
               craft_city_icon: craftCityIcon,
               is_royal: true,
+              useRune: null,
               selected: true
 
             });
@@ -6081,9 +6301,21 @@
           refreshMaterials,
           isRefreshingMaterials,
           materialsRefreshMsg,
+          editingMatKey,
+          editingMatPrice,
+          isSavingManualMat,
+          startEditMaterialPrice,
+          cancelEditMaterialPrice,
+          saveManualMaterialPrice,
           isAllBatchSelected,
           selectedBatchCount,
           toggleSelectAllBatch,
+          hasBatchRuneItems,
+          isAllBatchRuneEnabled,
+          toggleAllBatchRunes,
+          isBatchItemUsingRune,
+          getBatchItemRuneInfo,
+          toggleBatchItemRune,
           getBatchItemProfit,
           getBatchItemFocus,
           exportAppSettings,

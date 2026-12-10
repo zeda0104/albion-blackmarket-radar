@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 import unittest
 from unittest import mock
@@ -8,6 +9,7 @@ from fastapi import HTTPException
 import app
 import items_database
 import ledger_manager
+import scanner as scanner_module
 from scanner import MarketScanner
 
 
@@ -346,6 +348,222 @@ class TestCrossDeviceSyncApi(unittest.TestCase):
                 self.assertIn("no-store", resp.headers.get("cache-control", ""))
         except ImportError:
             pass
+
+
+class TestMaterialManualPriceAndFreshness(unittest.TestCase):
+    def _build_minimal_materials(self):
+        return [
+            {
+                "mat_type": "PLANKS",
+                "mat_name": "木材",
+                "tier": "4.0",
+                "api_id": "T4_PLANKS",
+                "sell_min": 599,
+                "buy_max": 500,
+                "price": 599,
+                "caerleon_price": 599,
+                "caerleon_updated_at": "2026-12-10T16:00:00",
+                "caerleon_is_manual": False,
+                "available_qty": 1000,
+                "refining_city": "Fort Sterling",
+                "refining_city_zh": "白城 (Fort Sterling)",
+                "refining_city_short": "白城",
+                "refining_price": 310,
+                "refining_sell_min": 310,
+                "refining_buy_max": 291,
+                "refining_updated_at": "2026-12-10T10:05:00",
+                "refining_is_manual": False,
+                "refining_available_qty": 5000,
+                "city_prices": {},
+            },
+            {
+                "mat_type": "PLANKS",
+                "mat_name": "木材",
+                "tier": "4.1",
+                "api_id": "T4_PLANKS_LEVEL1@1",
+                "sell_min": 646,
+                "buy_max": 416,
+                "price": 646,
+                "caerleon_price": 646,
+                "caerleon_updated_at": "2026-12-10T16:00:00",
+                "caerleon_is_manual": False,
+                "available_qty": 1000,
+                "refining_city": "Fort Sterling",
+                "refining_city_zh": "白城 (Fort Sterling)",
+                "refining_city_short": "白城",
+                "refining_price": 386,
+                "refining_sell_min": 386,
+                "refining_buy_max": 0,
+                "refining_updated_at": "2026-11-17T05:30:00",
+                "refining_is_manual": False,
+                "refining_available_qty": 1000,
+                "city_prices": {},
+            },
+        ]
+
+    def test_fetch_materials_orderbook_fallback_and_timestamp_protection(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_cache = os.path.join(tmpdir, "materials_cache.json")
+            with mock.patch.object(scanner_module, "MATERIALS_CACHE_FILE", tmp_cache):
+                sc = MarketScanner(server_key="east")
+                sc.materials_cache = []
+
+                def fake_http_get(url, timeout=12):
+                    resp = mock.MagicMock(status_code=200)
+                    if "/prices/" in url:
+                        resp.json.return_value = [
+                            {
+                                "item_id": "T4_PLANKS",
+                                "city": "Fort Sterling",
+                                "sell_price_min": 310,
+                                "buy_price_max": 290,
+                                "sell_price_min_date": "2026-12-10T10:05:00",
+                            },
+                            {
+                                "item_id": "T4_PLANKS_LEVEL1@1",
+                                "city": "Fort Sterling",
+                                "sell_price_min": 0,
+                                "buy_price_max": 0,
+                                "sell_price_min_date": "0001-01-01T00:00:00",
+                            },
+                        ]
+                    elif "/orderbook/" in url and "Fort%20Sterling" in url:
+                        resp.json.return_value = [
+                            {
+                                "item_id": "T4_PLANKS_LEVEL1@1",
+                                "sell": [
+                                    {"price": 450, "amount": 500, "updated_at": "2026-12-10T18:00:00Z"}
+                                ],
+                                "buy": [],
+                            }
+                        ]
+                    else:
+                        resp.json.return_value = []
+                    return resp
+
+                with mock.patch.object(sc, "_http_get", side_effect=fake_http_get):
+                    mat_dict = sc.fetch_materials()
+
+                # /prices returned 0 -> orderbook fallback populates 450 & timestamp
+                self.assertEqual(mat_dict[("PLANKS", "4.1")]["refining_price"], 450)
+                self.assertEqual(mat_dict[("PLANKS", "4.1")]["refining_updated_at"], "2026-12-10T18:00:00")
+
+                # Simulate a newer manual price on T4_PLANKS (2026-12-10T20:00:00)
+                mat_dict[("PLANKS", "4.0")]["refining_price"] = 350
+                mat_dict[("PLANKS", "4.0")]["refining_sell_min"] = 350
+                mat_dict[("PLANKS", "4.0")]["refining_updated_at"] = "2026-12-10T20:00:00"
+                mat_dict[("PLANKS", "4.0")]["refining_is_manual"] = True
+                sc.materials_cache = list(mat_dict.values())
+
+                # Older API timestamp (10:05) must NOT overwrite newer manual price (20:00)
+                with mock.patch.object(sc, "_http_get", side_effect=fake_http_get):
+                    mat_dict_after = sc.fetch_materials()
+                self.assertEqual(mat_dict_after[("PLANKS", "4.0")]["refining_price"], 350)
+                self.assertTrue(mat_dict_after[("PLANKS", "4.0")]["refining_is_manual"])
+
+                # Strictly newer API timestamp (22:00) MUST replace manual price
+                def fake_newer_get(url, timeout=12):
+                    resp = mock.MagicMock(status_code=200)
+                    if "/prices/" in url:
+                        resp.json.return_value = [
+                            {
+                                "item_id": "T4_PLANKS",
+                                "city": "Fort Sterling",
+                                "sell_price_min": 360,
+                                "buy_price_max": 340,
+                                "sell_price_min_date": "2026-12-10T22:00:00",
+                            }
+                        ]
+                    else:
+                        resp.json.return_value = []
+                    return resp
+
+                with mock.patch.object(sc, "_http_get", side_effect=fake_newer_get):
+                    mat_dict_newer = sc.fetch_materials()
+                self.assertEqual(mat_dict_newer[("PLANKS", "4.0")]["refining_price"], 360)
+                self.assertFalse(mat_dict_newer[("PLANKS", "4.0")]["refining_is_manual"])
+
+    def test_manual_material_price_override_and_api(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_cache = os.path.join(tmpdir, "materials_cache.json")
+            with mock.patch.object(scanner_module, "MATERIALS_CACHE_FILE", tmp_cache):
+                sc = MarketScanner(server_key="east")
+                sc.materials_cache = self._build_minimal_materials()
+                eq_41 = {
+                    "api_id": "T4_2H_BOW@1",
+                    "base_id": "2H_BOW",
+                    "name": "T4.1 弓箭",
+                    "tier": "4.1",
+                    "cat": "獵人小屋",
+                    "subcat": "弓箭",
+                    "recipe": {"PLANKS": 32},
+                    "raw_cost": 32 * 646,
+                    "royal_raw_cost": 32 * 386,
+                    "royal_rrr_no_focus": 0.248,
+                    "royal_rrr_focus": 0.479,
+                    "compat_max_price": 40000,
+                    "common_7d_avg": 38000,
+                    "recent_avg_price": 38000,
+                    "recent_vol": 20,
+                    "daily_avg_vol": 30.0,
+                    "eff_normal": 40000,
+                    "eff_good": 40000,
+                    "eff_outstanding": 40000,
+                    "eff_excellent": 40000,
+                    "eff_masterpiece": 40000,
+                    "craftable_qty": 10,
+                    "royal_craftable_qty": 10,
+                    "journal": {"market_subsidy": 1000},
+                    "rune_enchant": {
+                        "applicable": True,
+                        "rune_id": "T4_RUNE",
+                        "rune_tier": "T4",
+                        "rune_count": 384,
+                        "rune_price": 13,
+                        "total_rune_cost": 384 * 13,
+                        "flat_raw_cost": 32 * 599,
+                        "royal_flat_raw_cost": 32 * 310,
+                    },
+                }
+                sc.equipment_cache = [eq_41]
+
+                updated = sc.update_manual_material_price("PLANKS", "4.1", "refining", 420)
+                self.assertIsNotNone(updated)
+                self.assertEqual(updated["refining_price"], 420)
+                self.assertTrue(updated["refining_is_manual"])
+                self.assertEqual(eq_41["royal_raw_cost"], 32 * 420)
+                self.assertTrue(os.path.exists(tmp_cache))
+                with open(tmp_cache, encoding="utf-8") as f:
+                    saved = json.load(f)
+                self.assertEqual(saved[1]["refining_price"], 420)
+
+                # Reset manual lock with price=0
+                reset_item = sc.update_manual_material_price("PLANKS", "4.1", "refining", 0)
+                self.assertFalse(reset_item["refining_is_manual"])
+                self.assertEqual(reset_item["refining_updated_at"], "")
+
+                # Test FastAPI endpoint handler directly (and verify invalid input raises 400)
+                with mock.patch.object(app, "scanner", sc):
+                    req = app.ManualMaterialPriceRequest(
+                        mat_type="PLANKS",
+                        tier="4.1",
+                        city_scope="refining",
+                        price=435,
+                    )
+                    res = app.set_manual_material_price(req)
+                    self.assertTrue(res["success"])
+                    self.assertEqual(res["material"]["refining_price"], 435)
+
+                    with self.assertRaises(HTTPException) as bad_ctx:
+                        app.set_manual_material_price(
+                            app.ManualMaterialPriceRequest(
+                                mat_type="INVALID",
+                                tier="4.1",
+                                city_scope="refining",
+                                price=100,
+                            )
+                        )
+                    self.assertEqual(bad_ctx.exception.status_code, 400)
 
 
 if __name__ == "__main__":

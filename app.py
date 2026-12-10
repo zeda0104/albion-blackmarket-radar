@@ -262,11 +262,37 @@ def update_config(cfg: ConfigRequest):
 
     return {"success": True, "config": get_config()}
 
+class ManualMaterialPriceRequest(BaseModel):
+    mat_type: str
+    tier: str
+    city_scope: str = "refining"  # "refining" or "caerleon"
+    price: int
+
 @app.post("/api/materials/refresh")
 def refresh_materials():
     """單獨主動更新跨城材料行情 (極速 ~1-2 秒)，並持久化保存到 data/materials_cache.json"""
     res = scanner.refresh_materials_only()
     return res
+
+@app.post("/api/materials/manual-price", dependencies=[Depends(verify_write_access)])
+def set_manual_material_price(req: ManualMaterialPriceRequest):
+    """手動覆寫單項原物料價格（解決 AODP 尚未同步或缺價時無法即時試算的問題）"""
+    try:
+        updated = scanner.update_manual_material_price(
+            mat_type=req.mat_type,
+            tier=req.tier,
+            city_scope=req.city_scope,
+            price=req.price,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if updated is None:
+        raise HTTPException(status_code=404, detail="找不到對應的材料項目")
+    return {
+        "success": True,
+        "material": updated,
+        "materials": scanner.materials_cache,
+    }
 
 @app.get("/api/materials")
 def get_materials():
