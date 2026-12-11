@@ -6,6 +6,7 @@ import os
 import sys
 import hmac
 import time
+import mimetypes
 import threading
 import webbrowser
 from contextlib import asynccontextmanager
@@ -333,9 +334,13 @@ def restore_ledger(records: List[Dict[str, Any]]):
 
 @app.get("/api/export-excel")
 def export_excel():
-    if os.path.exists(ledger_manager.LEDGER_FILE):
+    try:
+        excel_path = ledger_manager.export_ledger_to_excel()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"匯出記帳本失敗: {e}")
+    if os.path.exists(excel_path):
         return FileResponse(
-            ledger_manager.LEDGER_FILE,
+            excel_path,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             filename="記帳.xlsx"
         )
@@ -437,6 +442,8 @@ def get_market_depth(items: str, location: str = "Caerleon", server: Optional[st
     return {"success": True, "location": loc, "depth": results}
 
 
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 if __name__ == "__main__":

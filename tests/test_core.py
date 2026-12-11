@@ -1,14 +1,19 @@
 import os
 import json
+import time
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
+import openpyxl
 from fastapi import HTTPException
 
 import app
+import aodp_client
 import items_database
 import ledger_manager
+import pricing_engine
 import scanner as scanner_module
 from scanner import MarketScanner
 
@@ -342,10 +347,11 @@ class TestCrossDeviceSyncApi(unittest.TestCase):
 
         try:
             from fastapi.testclient import TestClient
-            with TestClient(app.app) as client:
-                resp = client.get("/api/specs")
-                self.assertEqual(resp.status_code, 200)
-                self.assertIn("no-store", resp.headers.get("cache-control", ""))
+            with mock.patch.object(app.scanner, "run_full_scan", return_value={"success": True}):
+                with TestClient(app.app) as client:
+                    resp = client.get("/api/specs")
+                    self.assertEqual(resp.status_code, 200)
+                    self.assertIn("no-store", resp.headers.get("cache-control", ""))
         except ImportError:
             pass
 
@@ -564,6 +570,214 @@ class TestMaterialManualPriceAndFreshness(unittest.TestCase):
                             )
                         )
                     self.assertEqual(bad_ctx.exception.status_code, 400)
+
+
+class TestPricingEngineDirect(unittest.TestCase):
+    def test_pure_pricing_engine_functions(self):
+        qty = pricing_engine.calculate_safe_batch(
+            daily_vol=80,
+            safe_batch_pct=0.15,
+            safe_batch_cap=50,
+            unit_cost=5000,
+            unit_profit=3000,
+        )
+        self.assertEqual(qty, 17)
+
+        bt = pricing_engine.evaluate_bubble_and_trough(
+            compat_max_price=50000,
+            common_7d_avg=30000,
+            recent_avg_price=30000,
+            recent_vol=20,
+            order_sell_price=50000,
+            bubble_threshold=0.35,
+        )
+        self.assertEqual(bt["bubble_risk"], "high_risk")
+
+        walk = pricing_engine.calculate_depth_walk(
+            [
+                {"price": 100, "amount": 50, "updated_at": "2026-11-29T10:00:00Z"},
+                {"price": 500, "amount": 10, "updated_at": "2026-11-30T10:00:00Z"},
+                {"price": 600, "amount": 10, "updated_at": "2026-11-30T10:00:00Z"},
+            ],
+            needed_qty=15,
+            gross_qty=15,
+            fallback_price=500,
+        )
+        self.assertEqual(walk["total_cost"], 8000)
+
+        cfg = SimpleNamespace(
+            inner_spec=100,
+            outer_spec=100,
+            food="kraken",
+            tax=0.04,
+            order_fee=0.025,
+            sell_mode="order",
+            rrr_no_focus=0.152,
+            rrr_focus=0.479,
+            journal_mode="laborer",
+            safe_batch_pct=0.15,
+            safe_batch_cap=50,
+            bubble_threshold=0.35,
+            mastery_specs={"弓箭": 100},
+            item_specs={"2H_BOW": 100, "2H_WARBOW": 100, "2H_LONGBOW": 100},
+        )
+        eq = {
+            "api_id": "T4_2H_BOW",
+            "base_id": "2H_BOW",
+            "name": "弓箭",
+            "tier": "4.0",
+            "cat": "獵人小屋",
+            "subcat": "弓箭",
+            "recipe": {"PLANKS": 32},
+            "raw_cost": 20000,
+            "royal_raw_cost": 18000,
+            "royal_rrr_no_focus": 0.248,
+            "royal_rrr_focus": 0.479,
+            "eff_normal": 50000,
+            "eff_good": 50000,
+            "eff_outstanding": 50000,
+            "eff_excellent": 50000,
+            "eff_masterpiece": 50000,
+            "compat_max_price": 50000,
+            "common_max_price": 50000,
+            "common_7d_avg": 30000,
+            "recent_avg_price": 30000,
+            "recent_vol": 20,
+            "daily_avg_vol": 40.0,
+            "journal": {"market_subsidy": 500},
+        }
+        pricing_engine.recalculate_equipment_metrics(eq, cfg)
+        self.assertEqual(eq["focus_cost"], 132)
+        self.assertEqual(eq["bubble_risk"], "high_risk")
+        self.assertGreater(eq["royal_profit_no_focus"], eq["profit_no_focus"])
+
+
+class TestAODPClient(unittest.TestCase):
+    def test_server_switch_and_cache_pruning(self):
+        client = aodp_client.AODPClient(server_key="east")
+        self.assertEqual(client.base_url, aodp_client.SERVERS["east"])
+        client.set_server("europe")
+        self.assertEqual(client.server_key, "europe")
+        self.assertEqual(client.base_url, aodp_client.SERVERS["europe"])
+
+        now = time.time()
+        for i in range(510):
+            client.orderbook_cache[("europe", "Caerleon", f"ITEM_{i}")] = {
+                "timestamp": now - 400 if i < 100 else now,
+                "sell": [],
+                "buy": [],
+            }
+        client.prune_orderbook_cache(now, ttl=300.0)
+        self.assertEqual(len(client.orderbook_cache), 410)
+
+
+class TestLedgerSQLiteAndMigration(unittest.TestCase):
+    def test_stable_ids_after_deletion(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_xlsx = os.path.join(tmpdir, "記帳.xlsx")
+            with mock.patch.object(ledger_manager, "LEDGER_FILE", tmp_xlsx), \
+                 mock.patch.object(ledger_manager, "get_ledger_file_path", return_value=tmp_xlsx):
+                ledger_manager.init_ledger_file()
+                ledger_manager.add_ledger_record({"name": "項目A", "type": "支出", "qty": 1, "price": 1000})
+                ledger_manager.add_ledger_record({"name": "項目B", "type": "收入", "qty": 1, "price": 2000})
+                data = ledger_manager.get_ledger_records()
+                self.assertEqual([r["id"] for r in data["records"]], [1, 2])
+
+                self.assertTrue(ledger_manager.delete_ledger_record(1))
+                after_del = ledger_manager.get_ledger_records()
+                self.assertEqual(len(after_del["records"]), 1)
+                self.assertEqual(after_del["records"][0]["id"], 2)
+                self.assertEqual(after_del["records"][0]["name"], "項目B")
+
+                # Deleting old id 1 again fails; deleting stable id 2 succeeds
+                self.assertFalse(ledger_manager.delete_ledger_record(1))
+                self.assertTrue(ledger_manager.delete_ledger_record(2))
+                self.assertEqual(len(ledger_manager.get_ledger_records()["records"]), 0)
+
+    def test_one_time_xlsx_migration_and_export(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_xlsx = os.path.join(tmpdir, "記帳.xlsx")
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "記帳明細"
+            ws.append(ledger_manager.COLUMNS)
+            ws.append(["2026-12-01", "支出", "T4.0", "舊資料A", "一般", 2, 500, 0, 1000, "-"])
+            ws.append(["2026-12-01", "收入", "T4.0", "舊資料B", "一般", 1, 3000, 195, 2805, "掛單賣出"])
+            wb.save(tmp_xlsx)
+
+            with mock.patch.object(ledger_manager, "LEDGER_FILE", tmp_xlsx), \
+                 mock.patch.object(ledger_manager, "get_ledger_file_path", return_value=tmp_xlsx):
+                migrated = ledger_manager.get_ledger_records()
+                self.assertEqual(len(migrated["records"]), 2)
+                self.assertEqual(migrated["records"][0]["name"], "舊資料A")
+                self.assertEqual(migrated["records"][1]["name"], "舊資料B")
+                self.assertEqual(migrated["net_profit"], 1805)
+
+                # Delete all records -> must NOT re-import from old .xlsx
+                for rec in migrated["records"]:
+                    self.assertTrue(ledger_manager.delete_ledger_record(rec["id"]))
+                self.assertEqual(len(ledger_manager.get_ledger_records()["records"]), 0)
+
+                # Add one fresh record and export to Excel
+                ledger_manager.add_ledger_record({
+                    "date": "2026-12-11",
+                    "type": "收入",
+                    "tier": "T6.0",
+                    "name": "新匯出裝備",
+                    "quality": "優良",
+                    "qty": 3,
+                    "price": 10000,
+                    "fee": 1950,
+                    "sell_mode": "order",
+                })
+                exported_path = ledger_manager.export_ledger_to_excel()
+                self.assertTrue(os.path.exists(exported_path))
+                wb_out = openpyxl.load_workbook(exported_path, data_only=True)
+                rows_out = list(wb_out.active.iter_rows(values_only=True))
+                self.assertEqual(list(rows_out[0]), ledger_manager.COLUMNS)
+                self.assertEqual(len(rows_out), 2)
+                self.assertEqual(rows_out[1][3], "新匯出裝備")
+                self.assertEqual(rows_out[1][8], 28050)
+
+
+class TestFrontendModulesAndMime(unittest.TestCase):
+    def test_static_es_modules_and_mime_types(self):
+        root = os.path.dirname(os.path.dirname(__file__))
+        expected_files = [
+            os.path.join(root, "static", "index.html"),
+            os.path.join(root, "static", "css", "app.css"),
+            os.path.join(root, "static", "js", "api.js"),
+            os.path.join(root, "static", "js", "utils.js"),
+            os.path.join(root, "static", "js", "state.js"),
+            os.path.join(root, "static", "js", "ledger.js"),
+            os.path.join(root, "static", "js", "specs.js"),
+            os.path.join(root, "static", "js", "radar.js"),
+            os.path.join(root, "static", "js", "royal.js"),
+            os.path.join(root, "static", "js", "batch.js"),
+            os.path.join(root, "static", "js", "mammoth.js"),
+            os.path.join(root, "static", "js", "main.js"),
+        ]
+        for fpath in expected_files:
+            self.assertTrue(os.path.exists(fpath), f"Missing frontend file: {fpath}")
+
+        with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('/static/css/app.css', html)
+        self.assertIn('<script type="module" src="/static/js/main.js"></script>', html)
+
+        try:
+            from fastapi.testclient import TestClient
+            with mock.patch.object(app.scanner, "run_full_scan", return_value={"success": True}):
+                with TestClient(app.app) as client:
+                    js_resp = client.get("/static/js/main.js")
+                    self.assertEqual(js_resp.status_code, 200)
+                    self.assertIn("javascript", js_resp.headers.get("content-type", "").lower())
+
+                    css_resp = client.get("/static/css/app.css")
+                    self.assertEqual(css_resp.status_code, 200)
+                    self.assertIn("text/css", css_resp.headers.get("content-type", "").lower())
+        except ImportError:
+            pass
 
 
 if __name__ == "__main__":

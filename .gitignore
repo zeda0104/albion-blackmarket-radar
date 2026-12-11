@@ -50,3 +50,9 @@ find_*
 test_*
 !tests/
 !tests/*.py
+
+# Local SQLite database
+data/ledger.db*
+*.db
+*.db-wal
+*.db-shm

@@ -18,3 +18,7 @@ temp_*
 graphify-out/cache/
 .agents/
 tests/
+data/ledger.db*
+*.db
+*.db-wal
+*.db-shm

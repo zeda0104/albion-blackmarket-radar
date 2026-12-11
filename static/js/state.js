@@ -1,0 +1,300 @@
+// 全域響應式狀態初始化與 localStorage 持久化同步
+
+const defaultDailyQuests = [
+  { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
+  { id: 'laborer', icon: '🏰', title: '【工人產出收割】收割島嶼工人原料', desc: '收取工人返還的精煉皮革、木板與金屬條，存入倉庫抵扣今日原料成本。', done: false },
+  { id: 'focus', icon: '🔥', title: '【專注點滿額燃燒】下在專注效率最高品項', desc: '專注點每日恢復 10,000，按「專注效率」排序，集中投在回報率最高之單品。', done: false, action: 'focus' },
+  { id: 'select', icon: '🎯', title: '【高投報選品備料】挑選當前資金最適批量商品', desc: '根據當前資金規模與黑市深度，挑選高周轉、低風險裝備加入批量清單。', done: false, action: 'radar' },
+  { id: 'craft', icon: '🥣', title: '【工坊極限製造】吃海怪沙拉 + 攜帶日誌', desc: '在對應加成工坊製造，享受 24.8%~47.9% 材料返還，海怪沙拉增加高品質擲骰。', done: false },
+  { id: 'sell', icon: '💰', title: '【黑市出貨記帳】完成出貨並核算當日利潤', desc: '將裝備送至黑市出貨，點擊「⚡ 記錄此售單」或批量結算，累積淨利奔向猛獁！', done: false, action: 'ledger' },
+];
+
+export function createCoreState() {
+  const { ref, watch } = window.Vue;
+
+  const currentTab = ref('radar');
+  const isScanning = ref(false);
+  const scanProgressMsg = ref('');
+  const lastScanTime = ref(null);
+  const serverKey = ref('east');
+
+  const equipments = ref([]);
+  const savedMaterialsCache = localStorage.getItem('albion_materials_cache');
+  const materials = ref(savedMaterialsCache ? JSON.parse(savedMaterialsCache) : []);
+  const isRefreshingMaterials = ref(false);
+  const materialsRefreshMsg = ref('');
+
+  const editingMatKey = ref(null);
+  const editingMatPrice = ref(null);
+  const isSavingManualMat = ref(false);
+
+  const ledgerRecords = ref([]);
+  const ledgerSummary = ref({ total_income: 0, total_expense: 0, net_profit: 0 });
+
+  const selectedWorkshop = ref('all');
+  const selectedTier = ref('all');
+  const selectedMajorTier = ref('all');
+  const selectedEnchant = ref('all');
+
+  const selectedWorkshops = ref([]);
+  const selectedMajorTiers = ref([]);
+  const selectedEnchants = ref([]);
+
+  const runePrices = ref({
+    T4: { api_buy: 13, api_sell: 15, effective_price: 13 },
+    T5: { api_buy: 48, api_sell: 74, effective_price: 48 },
+    T6: { api_buy: 308, api_sell: 385, effective_price: 308 },
+    T7: { api_buy: 1500, api_sell: 1900, effective_price: 1500 },
+    T8: { api_buy: 6000, api_sell: 7500, effective_price: 6000 },
+  });
+  const savedCustomRunes = localStorage.getItem('albion_custom_rune_prices');
+  const customRunePrices = ref(savedCustomRunes ? JSON.parse(savedCustomRunes) : { T4: null, T5: null, T6: null, T7: null, T8: null });
+
+  const searchQuery = ref('');
+  const profitFilter = ref('profitable');
+  const validSortBys = ['potential_desc', 'profit_desc', 'roi_desc'];
+  const savedSortBy = localStorage.getItem('albion_sort_by');
+  const sortBy = ref(validSortBys.includes(savedSortBy) ? savedSortBy : 'potential_desc');
+  const isVolumeOnly = ref(false);
+
+  const sellMode = ref('order');
+  const instantTaxPct = ref(parseFloat(localStorage.getItem('albion_instant_tax_pct') || '4.0'));
+  const orderFeePct = ref(parseFloat(localStorage.getItem('albion_order_fee_pct') || '2.5'));
+  const journalSubsidyMode = ref(localStorage.getItem('albion_journal_subsidy_mode') || 'laborer');
+  const batchDeductLaborer = ref(localStorage.getItem('albion_batch_deduct_laborer') !== 'false');
+
+  const safeBatchPct = ref(parseFloat(localStorage.getItem('albion_safe_batch_pct') || '0.15'));
+  const safeBatchCap = ref(parseInt(localStorage.getItem('albion_safe_batch_cap') || '50'));
+  const royalBatchQty = ref(parseInt(localStorage.getItem('albion_royal_batch_qty') || '100'));
+  const bubbleThreshold = ref(parseFloat(localStorage.getItem('albion_bubble_threshold') || '0.35'));
+  const bubbleThresholdPct = ref(Math.round(bubbleThreshold.value * 100));
+  const copiedTip = ref('');
+
+  const userBaseCapital = ref(parseInt(localStorage.getItem('albion_base_capital') || '20000000'));
+  let savedMammothTarget = parseInt(localStorage.getItem('albion_mammoth_target') || '360000000');
+  if (savedMammothTarget === 200000000) {
+    savedMammothTarget = 360000000;
+    localStorage.setItem('albion_mammoth_target', '360000000');
+  }
+  const mammothTarget = ref(savedMammothTarget);
+
+  const savedDq = localStorage.getItem('albion_daily_quests');
+  let initialDq = defaultDailyQuests;
+  if (savedDq) {
+    try {
+      const parsed = JSON.parse(savedDq);
+      if (Array.isArray(parsed) && parsed.some(q => q.title && (q.title.includes('馬鈴薯') || q.desc.includes('20M')))) {
+        console.log('[系統] 升級日常作戰任務為全階段通用體系');
+        initialDq = defaultDailyQuests;
+        localStorage.setItem('albion_daily_quests', JSON.stringify(defaultDailyQuests));
+      } else {
+        initialDq = parsed;
+      }
+    } catch (e) {}
+  }
+  const dailyQuests = ref(initialDq);
+  const activeStageFilter = ref(0);
+
+  const qualityBenchmark = ref('history_7d');
+  const costMode = ref(localStorage.getItem('albion_cost_mode') || 'no_focus');
+
+  const innerSpec = ref(parseInt(localStorage.getItem('albion_inner_spec') || '100'));
+  const outerSpec = ref(parseInt(localStorage.getItem('albion_outer_spec') || '100'));
+  const foodType = ref(localStorage.getItem('albion_food_type') || 'kraken');
+
+  const equipmentDefinitions = ref([]);
+  const itemSpecs = ref(JSON.parse(localStorage.getItem('albion_item_specs') || '{}'));
+  const masterySpecs = ref(JSON.parse(localStorage.getItem('albion_mastery_specs') || '{}'));
+  const specsWorkshop = ref('all');
+  const specsSearchQuery = ref('');
+
+  const expandedIds = ref([]);
+  const currentPage = ref(1);
+  const pageSize = ref(40);
+
+  const dailyBonus1 = ref(JSON.parse(localStorage.getItem('albion_daily_bonus1') || '{"enabled": false, "cat": "all", "rate": 10}'));
+  const dailyBonus2 = ref(JSON.parse(localStorage.getItem('albion_daily_bonus2') || '{"enabled": false, "cat": "all", "rate": 20}'));
+  const onlyDailyBonus = ref(localStorage.getItem('albion_only_daily_bonus') === 'true');
+
+  const enableStationFee = ref(localStorage.getItem('albion_enable_station_fee') !== 'false');
+  const stationFeeRate = ref(parseFloat(localStorage.getItem('albion_station_fee_rate') || '4500'));
+
+  const batchList = ref(JSON.parse(localStorage.getItem('albion_batch_list') || '[]'));
+  const batchSourceMode = ref('buy');
+  const marketDepthMap = ref({});
+  const isFetchingDepth = ref(false);
+  const enableMarketDepth = ref(true);
+  const lastDepthFetchTime = ref(null);
+  const showDepthModal = ref(false);
+  const selectedDepthMat = ref(null);
+  const onlyCraftable = ref(true);
+
+  const showSettingsModal = ref(false);
+  const settingsForm = ref({
+    server: 'east',
+    rrrNoFocusPct: 15.2,
+    rrrFocusPct: 47.9,
+    taxPct: 4.0,
+  });
+
+  const newRecord = ref({
+    date: new Date().toISOString().split('T')[0],
+    type: '收入',
+    sell_mode: sellMode.value === 'order' ? 'order' : 'instant',
+    tier: 'T5.0',
+    name: '',
+    quality: '一般',
+    qty: 1,
+    price: 0,
+    fee: 0,
+  });
+
+  const selectedRoyalCity = ref('all');
+  const validRoyalSortBys = ['royal_potential_desc', 'royal_profit_desc', 'royal_roi_desc', 'royal_batch_profit_desc'];
+  const savedRoyalSortBy = localStorage.getItem('albion_royal_sort_by');
+  const royalSortBy = ref(validRoyalSortBys.includes(savedRoyalSortBy) ? savedRoyalSortBy : 'royal_potential_desc');
+  const royalProfitFilter = ref('profitable');
+  const royalSearchQuery = ref('');
+  const royalSelectedTier = ref('all');
+  const royalSelectedMajorTier = ref('all');
+  const royalSelectedEnchant = ref('all');
+  const royalSelectedWorkshop = ref('all');
+
+  const royalSelectedWorkshops = ref([]);
+  const royalSelectedMajorTiers = ref([]);
+  const royalSelectedEnchants = ref([]);
+  const royalOnlyCraftable = ref(true);
+  const royalCurrentPage = ref(1);
+  const royalPageSize = ref(40);
+
+  const copyTextWithFeedback = (text, label = '已複製') => {
+    if (!text && text !== 0) return;
+    navigator.clipboard.writeText(String(text)).then(() => {
+      copiedTip.value = `${label}: ${text}`;
+      setTimeout(() => { copiedTip.value = ''; }, 2500);
+    }).catch(() => {
+      prompt('請複製以下文字：', String(text));
+    });
+  };
+
+  // localStorage 持久化監聽
+  watch(sortBy, (val) => localStorage.setItem('albion_sort_by', val));
+  watch(royalBatchQty, (val) => localStorage.setItem('albion_royal_batch_qty', (val || 100).toString()));
+  watch(safeBatchPct, (val) => localStorage.setItem('albion_safe_batch_pct', val.toString()));
+  watch(safeBatchCap, (val) => localStorage.setItem('albion_safe_batch_cap', val.toString()));
+  watch(bubbleThreshold, (val) => {
+    bubbleThresholdPct.value = Math.round(val * 100);
+    localStorage.setItem('albion_bubble_threshold', val.toString());
+  });
+  watch(bubbleThresholdPct, (val) => {
+    bubbleThreshold.value = (val || 35) / 100.0;
+  });
+  watch(dailyQuests, (newVal) => {
+    localStorage.setItem('albion_daily_quests', JSON.stringify(newVal));
+  }, { deep: true });
+  watch(sellMode, (val) => localStorage.setItem('albion_sell_mode', val));
+  watch(instantTaxPct, (val) => localStorage.setItem('albion_instant_tax_pct', val.toString()));
+  watch(orderFeePct, (val) => localStorage.setItem('albion_order_fee_pct', val.toString()));
+  watch(journalSubsidyMode, (val) => localStorage.setItem('albion_journal_subsidy_mode', val));
+  watch(batchDeductLaborer, (val) => localStorage.setItem('albion_batch_deduct_laborer', val.toString()));
+  watch(qualityBenchmark, (val) => localStorage.setItem('albion_quality_benchmark', val));
+  watch(costMode, (val) => localStorage.setItem('albion_cost_mode', val));
+  watch(dailyBonus1, (val) => localStorage.setItem('albion_daily_bonus1', JSON.stringify(val)), { deep: true });
+  watch(dailyBonus2, (val) => localStorage.setItem('albion_daily_bonus2', JSON.stringify(val)), { deep: true });
+  watch(onlyDailyBonus, (val) => localStorage.setItem('albion_only_daily_bonus', val.toString()));
+  watch(enableStationFee, (val) => localStorage.setItem('albion_enable_station_fee', val.toString()));
+  watch(stationFeeRate, (val) => localStorage.setItem('albion_station_fee_rate', val.toString()));
+  watch(batchList, (val) => localStorage.setItem('albion_batch_list', JSON.stringify(val)), { deep: true });
+  watch(royalSortBy, (val) => localStorage.setItem('albion_royal_sort_by', val));
+
+  return {
+    currentTab,
+    isScanning,
+    scanProgressMsg,
+    lastScanTime,
+    serverKey,
+    equipments,
+    savedMaterialsCache,
+    materials,
+    isRefreshingMaterials,
+    materialsRefreshMsg,
+    editingMatKey,
+    editingMatPrice,
+    isSavingManualMat,
+    ledgerRecords,
+    ledgerSummary,
+    selectedWorkshop,
+    selectedTier,
+    selectedMajorTier,
+    selectedEnchant,
+    selectedWorkshops,
+    selectedMajorTiers,
+    selectedEnchants,
+    runePrices,
+    customRunePrices,
+    searchQuery,
+    profitFilter,
+    sortBy,
+    isVolumeOnly,
+    sellMode,
+    instantTaxPct,
+    orderFeePct,
+    journalSubsidyMode,
+    batchDeductLaborer,
+    safeBatchPct,
+    safeBatchCap,
+    royalBatchQty,
+    bubbleThreshold,
+    bubbleThresholdPct,
+    copiedTip,
+    userBaseCapital,
+    mammothTarget,
+    dailyQuests,
+    activeStageFilter,
+    qualityBenchmark,
+    costMode,
+    innerSpec,
+    outerSpec,
+    foodType,
+    equipmentDefinitions,
+    itemSpecs,
+    masterySpecs,
+    specsWorkshop,
+    specsSearchQuery,
+    expandedIds,
+    currentPage,
+    pageSize,
+    dailyBonus1,
+    dailyBonus2,
+    onlyDailyBonus,
+    enableStationFee,
+    stationFeeRate,
+    batchList,
+    batchSourceMode,
+    marketDepthMap,
+    isFetchingDepth,
+    enableMarketDepth,
+    lastDepthFetchTime,
+    showDepthModal,
+    selectedDepthMat,
+    onlyCraftable,
+    showSettingsModal,
+    settingsForm,
+    newRecord,
+    selectedRoyalCity,
+    royalSortBy,
+    royalProfitFilter,
+    royalSearchQuery,
+    royalSelectedTier,
+    royalSelectedMajorTier,
+    royalSelectedEnchant,
+    royalSelectedWorkshop,
+    royalSelectedWorkshops,
+    royalSelectedMajorTiers,
+    royalSelectedEnchants,
+    royalOnlyCraftable,
+    royalCurrentPage,
+    royalPageSize,
+    copyTextWithFeedback,
+  };
+}

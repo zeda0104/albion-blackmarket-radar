@@ -11,19 +11,16 @@
   - **部署環境**：支援本機 `[以系統管理員]開網頁連線8000.bat`（Port 8000）與 Render.com (24hr Free Tier) 雲端容器部署。
   - **背景任務**：FastAPI `lifespan` 事件自動啟動初始市場行情背景快取。
 - **量化與演算法 (Core Engine)**：
-  - `scanner.py`：
-    - 連接 AODP (Albion Online Data Project) API 批次查詢。
-    - 雙軌利潤診斷：提供「即時黑市倒賣 (Instant Sell)」與「7 天掛單消化模型 (7d Order)」雙向利潤計算。
-    - 黑市向下相容多重擲骰機率模型（向下判定低階品質消化）。
-    - 皇家 6 大城市專屬製造產出加成計算（基礎無專注 24.8% / 專注滿 47.9%）。
-    - 獵人/工人勞工返還折抵計算。
+  - `aodp_client.py`：連接 AODP (Albion Online Data Project) API 批次查詢、HTTP 連線池與 429/5xx 自動退避重試、訂單簿 TTL 快取管理。
+  - `pricing_engine.py`：純量化計算模組（零網路/檔案 I/O），封裝雙軌利潤診斷、7 天掛單消化與近期低谷模型、向下相容多重擲骰期望價、防卡單安全批量、訂單簿滑價演算法與皇家 6 大城加成公式。
+  - `scanner.py`：薄協調層（`MarketScanner`），整合 `AODPClient`、`pricing_engine` 與本地 `data/materials_cache.json` 持久化與手動覆寫鎖定。
 - **裝備資料庫 (Constants Database)**：
   - `items_database.py`：包含 1600 件裝備配方全集（覆蓋 T4.0~T8.3 全品項）、原料對照與城市加成矩陣。
 - **數據持久化 (Data Store)**：
   - `data/specs.json`：使用者自定義專精等級與手續費配置（自動持久化保存）。
-  - `data/記帳.xlsx`、`ledger_manager.py`：歷史交易與記帳本紀錄。
+  - `ledger_manager.py`、`data/ledger.db`（SQLite 主儲存，首次自動自 `data/記帳.xlsx` 一次性遷移）：歷史交易與記帳本紀錄，並支援 `/api/export-excel` 按需匯出 `記帳.xlsx`。
 - **前端交互介面 (Frontend UI)**：
-  - `static/index.html`：單頁式儀表板，整合：
+  - `static/index.html`（純 HTML 模板，鎖定 Vue `3.5.47`）+ `static/css/app.css` + 原生 ES Modules（`static/js/api.js`, `utils.js`, `state.js`, `specs.js`, `ledger.js`, `radar.js`, `royal.js`, `batch.js`, `mammoth.js`, `main.js`），整合：
     1. 黑市雷達 (Black Market Radar)
     2. 皇家城市製造分頁 (Royal Crafting)
     3. 猛獁之路任務樹 (Mammoth Road - 360M 進度試算)
