@@ -1,5 +1,5 @@
 // 全域響應式狀態初始化與 localStorage 持久化同步
-import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261213b';
+import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261214a';
 
 const defaultDailyQuests = [
   { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
@@ -228,7 +228,7 @@ export function createCoreState() {
     royalPageInput.value = 1;
   });
   watch(
-    [onlyCraftable, isVolumeOnly, selectedWorkshops, selectedMajorTiers, selectedEnchants, selectedTier, searchQuery, sortBy, costMode, sellMode, qualityBenchmark, onlyDailyBonus],
+    [onlyCraftable, profitFilter, isVolumeOnly, selectedWorkshops, selectedMajorTiers, selectedEnchants, selectedTier, searchQuery, sortBy, costMode, sellMode, qualityBenchmark, onlyDailyBonus],
     () => {
       currentPage.value = 1;
       radarPageInput.value = 1;
@@ -236,7 +236,7 @@ export function createCoreState() {
     { deep: true }
   );
   watch(
-    [royalOnlyCraftable, selectedRoyalCity, royalSelectedWorkshops, royalSelectedMajorTiers, royalSelectedEnchants, royalSelectedTier, royalSearchQuery, royalSortBy, costMode, sellMode, qualityBenchmark],
+    [royalOnlyCraftable, royalProfitFilter, selectedRoyalCity, royalSelectedWorkshops, royalSelectedMajorTiers, royalSelectedEnchants, royalSelectedTier, royalSearchQuery, royalSortBy, costMode, sellMode, qualityBenchmark],
     () => {
       royalCurrentPage.value = 1;
       royalPageInput.value = 1;

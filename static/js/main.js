@@ -8,6 +8,7 @@ import {
   formatMaterialAge,
   formatNumber,
   formatSilverShort,
+  formatDailyVol,
   formatTime,
   formatTaipeiDateTime,
   getMaterialSpreadStatus,
@@ -16,14 +17,14 @@ import {
   getLiquidityBadgeClass,
   getCityBadgeClass,
   getTierBadgeClass,
-} from './utils.js?v=20261213b';
-import { createCoreState } from './state.js?v=20261213b';
-import { useLedger } from './ledger.js?v=20261213b';
-import { useSpecs } from './specs.js?v=20261213b';
-import { useRadar } from './radar.js?v=20261213b';
-import { useRoyal } from './royal.js?v=20261213b';
-import { useBatch } from './batch.js?v=20261213b';
-import { useMammoth } from './mammoth.js?v=20261213b';
+} from './utils.js?v=20261214a';
+import { createCoreState } from './state.js?v=20261214a';
+import { useLedger } from './ledger.js?v=20261214a';
+import { useSpecs } from './specs.js?v=20261214a';
+import { useRadar } from './radar.js?v=20261214a';
+import { useRoyal } from './royal.js?v=20261214a';
+import { useBatch } from './batch.js?v=20261214a';
+import { useMammoth } from './mammoth.js?v=20261214a';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 
@@ -76,6 +77,7 @@ const appInstance = createApp({
       formatMaterialAge,
       formatNumber,
       formatSilverShort,
+      formatDailyVol,
       formatTime,
       formatTaipeiDateTime,
       getMaterialSpreadStatus,

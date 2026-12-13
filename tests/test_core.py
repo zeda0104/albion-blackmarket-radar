@@ -880,6 +880,23 @@ class TestChecklist24Fixes(unittest.TestCase):
         self.assertEqual(eq["royal_safe_batch_qty"], 0)
         self.assertEqual(eq["royal_safe_batch_profit"], 0)
 
+    def test_zero_volume_safe_batch_and_round2_ui_markers(self):
+        self.assertEqual(
+            pricing_engine.calculate_safe_batch(0.0, unit_cost=10000, unit_profit=5000, craftable_qty=10),
+            0,
+        )
+        self.assertEqual(
+            pricing_engine.calculate_safe_batch(0.4, unit_cost=10000, unit_profit=5000, craftable_qty=10),
+            1,
+        )
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("?v=20261214a", html)
+        self.assertIn("黑市製造利潤計算機", html)
+        self.assertIn("radarEmptyDiagnostics", html)
+        self.assertIn("materialsMissingQuoteCount", html)
+
 
 if __name__ == "__main__":
     unittest.main()

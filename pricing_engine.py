@@ -77,8 +77,11 @@ def calculate_safe_batch(
     craftable_qty: Optional[int] = None,
     bubble_risk: str = "stable",
 ) -> int:
-    """依黑市真實消化量、單次利潤門檻、資金風控與現貨深度計算防卡單安全批量（現貨可造量為 0 時回傳 0）"""
+    """依黑市真實消化量、單次利潤門檻、資金風控與現貨深度計算防卡單安全批量（缺料或無銷量時回傳 0）"""
     if craftable_qty is not None and int(craftable_qty) <= 0:
+        return 0
+
+    if daily_vol is None or daily_vol <= 0:
         return 0
 
     if daily_vol < 1.0:

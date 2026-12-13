@@ -29,7 +29,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=20261213b">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261214a">
 </head>
 <body class="min-h-screen">
   <!-- 啟動載入與舊快取防黑屏診斷畫面 -->
@@ -51,14 +51,16 @@
       <span>{{ copiedTip }}</span>
     </div>
     
-    <!-- 頂部導航列 -->
+    <!-- 頂部導航列 (#7 手機版不截斷標題為單字) -->
     <header class="bg-albion-panel border-b border-albion-border sticky top-0 z-50">
-      <div class="max-w-[1680px] w-full mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+      <div class="max-w-[1680px] w-full mx-auto px-3 sm:px-4 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         
         <div class="flex items-center space-x-2 sm:space-x-3 min-w-0">
-          <span class="text-lg sm:text-xl shrink-0">⚔️</span>
-          <h1 class="text-sm sm:text-base font-bold text-white truncate">阿爾比恩 黑市製造利潤計算機</h1>
-          <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800/60 font-medium whitespace-nowrap shrink-0">
+          <span class="text-base sm:text-xl shrink-0">⚔️</span>
+          <h1 class="text-sm sm:text-base font-bold text-white whitespace-nowrap">
+            <span class="hidden sm:inline">阿爾比恩 </span>黑市製造利潤計算機
+          </h1>
+          <span class="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800/60 font-medium whitespace-nowrap shrink-0">
             {{ serverNameText }}
           </span>
           <span class="text-xs text-gray-400 hidden lg:inline whitespace-nowrap shrink-0">4.0 ~ 8.3 無神器</span>
@@ -184,7 +186,7 @@
           </div>
         </div>
         
-        <!-- 數據摘要看板 (全庫概覽) -->
+        <!-- 數據摘要看板 (全庫概覽 #2 載入中不閃 0 #3 全庫現貨足夠對照出處) -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
             <div class="text-[11px] text-gray-400 flex items-center justify-between">
@@ -195,9 +197,11 @@
               <span v-if="isLoadingRadar" class="text-sm text-indigo-300 animate-pulse">載入中...</span>
               <template v-else>{{ equipments.length }} <span class="text-xs text-gray-500 font-normal">件 (4.0~8.3)</span></template>
             </div>
-            <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1">
-              <span>實效手續費: <span class="text-amber-400 font-bold font-mono">{{ effectiveTaxPct.toFixed(1) }}%</span> ({{ sellMode === 'order' ? '掛單制' : '砸單制' }})</span>
-              <button @click.stop="openGlossary('effective_tax')" class="text-sky-400 hover:text-white font-bold" title="查看實效手續費說明">?</button>
+            <div class="text-[10px] text-gray-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>實效手續費: <span class="text-amber-400 font-bold font-mono">{{ effectiveTaxPct.toFixed(1) }}%</span> <button @click.stop="openGlossary('effective_tax')" class="text-sky-400 hover:text-white font-bold" title="查看實效手續費說明">?</button></span>
+              <span class="text-emerald-300/90" title="全庫(含虧損)紅城原料現貨可造 >= 1 件的總品項數">
+                ｜現貨足夠: <b class="font-mono">{{ isLoadingRadar ? '...' : countCraftableItems }}</b> 件
+              </span>
             </div>
           </div>
 
@@ -206,16 +210,19 @@
               <span>全庫・無專注可賺 ({{ (settingsForm.rrrNoFocusPct || 15.2).toFixed(1) }}%)</span>
             </div>
             <div class="text-xl font-bold text-emerald-400 mt-0.5">
-              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">載入中...</span>
               <template v-else>{{ countProfitableNoFocus }} <span class="text-xs font-normal">件</span></template>
             </div>
-            <div class="text-[10px] text-emerald-400/80 mt-0.5">{{ ((countProfitableNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 盈利覆蓋率 (不含現貨篩選)</div>
+            <div class="text-[10px] text-emerald-400/80 mt-0.5">
+              <template v-if="isLoadingRadar">正在計算盈利覆蓋率...</template>
+              <template v-else>{{ ((countProfitableNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 盈利覆蓋率 (不含現貨篩選)</template>
+            </div>
           </div>
 
           <div class="bg-albion-panel border border-sky-900/40 rounded-lg p-3">
             <div class="text-[11px] text-sky-400">全庫・下專注可賺 ({{ (settingsForm.rrrFocusPct || 47.9).toFixed(1) }}%)</div>
             <div class="text-xl font-bold text-sky-400 mt-0.5">
-              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">載入中...</span>
               <template v-else>{{ countProfitableFocus }} <span class="text-xs font-normal">件</span> <span class="text-[11px] text-sky-300/90 font-normal">(專注新增 +{{ countProfitableFocusOnly }})</span></template>
             </div>
             <div class="text-[10px] text-sky-400/80 mt-0.5">含無專注可賺品項，高階暴利首選</div>
@@ -226,10 +233,13 @@
               <span>🌟 理論每日天花板榜首</span>
               <button @click.stop="openGlossary('realizable_vs_daily')" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold hover:bg-amber-400" title="理論極限 = 全日黑市銷量 × 單件淨利（點擊查看說明）">日銷量×淨利 ?</button>
             </div>
-            <div class="text-xl font-bold text-amber-400 mt-0.5 font-mono">+{{ formatNumber(maxPotentialItem.potential) }} <span class="text-xs text-amber-200/80 font-normal">銀/日</span></div>
+            <div class="text-xl font-bold text-amber-400 mt-0.5 font-mono">
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">計算中...</span>
+              <template v-else>+{{ formatNumber(maxPotentialItem.potential) }} <span class="text-xs text-amber-200/80 font-normal">銀/日</span></template>
+            </div>
             <div class="text-[10px] text-gray-300 truncate mt-0.5 flex items-center justify-between">
-              <span class="truncate">{{ maxPotentialItem.name || '-' }}</span>
-              <span class="text-amber-300/90 font-mono shrink-0 ml-1">({{ Math.round(maxPotentialItem.vol) }} 件/日)</span>
+              <span class="truncate">{{ isLoadingRadar ? '請稍候...' : (maxPotentialItem.name || '-') }}</span>
+              <span v-if="!isLoadingRadar" class="text-amber-300/90 font-mono shrink-0 ml-1">({{ formatDailyVol(maxPotentialItem.vol) }})</span>
             </div>
           </div>
         </div>
@@ -518,11 +528,14 @@
           <!-- 關鍵參數：搜尋、計算模式(按鈕組)、排序(推薦3項)、現貨可造 (收單基準綁定7日均價，狀態過濾綁定只看賺錢) -->
           <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-albion-border/40 text-xs">
             
-            <!-- 搜尋 -->
-            <div class="flex-1 min-w-[200px]">
+            <!-- 搜尋 (#1 預設條件搜得到的範例詞 + 快速清除) -->
+            <div class="flex-1 min-w-[200px] relative">
               <input type="text" v-model="searchQuery" 
-                     placeholder="搜尋裝備名稱 (例: 闊劍, 長弓, 4.2)..." 
-                     class="w-full px-3 py-1.5 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-indigo-500">
+                     placeholder="搜尋裝備名稱 (例: 詛咒長杖, 法師便鞋, 4.1)..." 
+                     class="w-full px-3 py-1.5 pr-7 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-indigo-500">
+              <button v-if="searchQuery" @click="searchQuery = ''"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs"
+                      title="清除搜尋">✕</button>
             </div>
 
             <!-- 利潤計算成本模式按鈕組 (全站共用) -->
@@ -555,15 +568,15 @@
               </select>
             </div>
 
-            <!-- 🛡️ 現貨深度可製造過濾 + 版面密度切換 -->
+            <!-- 🛡️ 現貨深度可製造過濾 + 版面密度切換 (#2 載入不閃0 #3 口徑明確) -->
             <div class="flex items-center flex-wrap gap-2 shrink-0">
               <button @click="onlyCraftable = !onlyCraftable"
                       :class="onlyCraftable ? 'bg-emerald-600 text-white font-extrabold shadow ring-1 ring-emerald-400' : 'bg-albion-card hover:bg-albion-hover text-emerald-300 border border-emerald-600/50'"
                       class="px-2.5 py-1 rounded text-xs transition flex items-center space-x-1.5"
-                      :title="`目前模式可賺且現貨充足品項 ${countProfitableCraftable} 件（全庫現貨足夠共 ${countCraftableItems} 件）`">
+                      :title="`目前模式可賺且現貨充足品項 ${countProfitableCraftable} 件（對照左上總覽「現貨足夠」共 ${countCraftableItems} 件含虧損）`">
                 <span>🛡️ 僅看現貨可造</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded font-mono" :class="onlyCraftable ? 'bg-black text-emerald-300' : 'bg-emerald-950 text-emerald-200'">
-                  可賺 {{ countProfitableCraftable }} / 全庫 {{ countCraftableItems }}
+                  {{ isLoadingRadar ? '載入中...' : `可賺 ${countProfitableCraftable} / 現貨夠 ${countCraftableItems}` }}
                 </span>
               </button>
 
@@ -578,10 +591,13 @@
 
         </div>
 
-        <!-- 列表口徑狀態條 & 最後更新時間 (#1, #21) -->
+        <!-- 列表口徑狀態條 & 最後更新時間 (#1, #2, #21) -->
         <div id="radar-table-top" class="bg-albion-card/70 border border-albion-border/70 rounded-lg px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="font-bold text-white">
+            <span v-if="isLoadingRadar" class="font-bold text-indigo-300 animate-pulse">
+              ⏳ 正在載入市場行情，計算中...
+            </span>
+            <span v-else class="font-bold text-white">
               目前顯示 <span class="text-indigo-300 font-mono">{{ filteredEquipments.length }}</span>／全庫可賺 <span class="text-emerald-300 font-mono">{{ costMode === 'focus' ? countProfitableFocus : countProfitableNoFocus }}</span> 件
             </span>
             <span class="text-gray-500">·</span>
@@ -590,6 +606,10 @@
                   class="text-[10px] px-1.5 py-0.5 rounded bg-albion-panel text-gray-300 border border-albion-border">
               {{ tag }}
             </span>
+            <button v-if="profitFilter === 'all'" @click="profitFilter = 'profitable'"
+                    class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 hover:bg-emerald-900">
+              ↩ 返回僅看可賺
+            </button>
           </div>
           <div class="text-[11px] text-gray-400 flex items-center gap-3 font-mono">
             <span v-if="scanProgressMsg" class="text-indigo-300 font-sans">{{ scanProgressMsg }}</span>
@@ -656,7 +676,7 @@
                 </div>
                 <div>
                   <div class="text-[9px] text-gray-400">日銷量 / 專注</div>
-                  <div class="font-bold text-white">{{ Math.round(item.daily_avg_vol || 0) }}/日</div>
+                  <div class="font-bold text-white">{{ formatDailyVol(item.daily_avg_vol) }}</div>
                   <div class="text-[9px] text-purple-300">+{{ item.silver_per_focus || 0 }} 銀/點</div>
                 </div>
               </div>
@@ -804,13 +824,13 @@
                         </span>
                       </div>
                       <div v-if="item.daily_avg_vol > 0" class="text-white font-mono font-bold text-xs whitespace-nowrap">
-                        {{ Math.round(item.daily_avg_vol) }} 件/日
+                        {{ formatDailyVol(item.daily_avg_vol) }}
                       </div>
                       <div v-if="tableDensity === 'detail' && item.total_7d_vol > 0" class="text-[10px] text-gray-400 font-mono whitespace-nowrap">
                         週銷 {{ formatNumber(item.total_7d_vol) }}
                       </div>
-                      <div v-else-if="!item.daily_avg_vol" class="text-gray-500 text-[10px] whitespace-nowrap">
-                        無近期交易
+                      <div v-else-if="!item.daily_avg_vol || item.daily_avg_vol <= 0" class="text-gray-500 text-[10px] whitespace-nowrap">
+                        無銷量
                       </div>
                     </td>
 
@@ -882,31 +902,34 @@
                       <span v-else class="text-gray-600">-</span>
                     </td>
 
-                    <!-- 批量可實現利潤 / 理論每日極限 (#3 口徑分離對齊) -->
+                    <!-- 批量可實現利潤 / 理論每日極限 (#3, #4, #5) -->
                     <td class="py-2.5 px-2 text-right font-mono whitespace-nowrap min-w-[140px]"
-                        :title="`🛡️ 單批可實現 (${getSafeBatchQty(item)}件): +${formatNumber(getBatchProfit(item))} 銀 (日做2批穩健: +${formatNumber(getRealisticDailyPotential(item))} 銀)\n🌟 理論每日極限 (全日銷量全部賣出): +${formatNumber(getItemDailyPotential(item))} 銀/日`">
+                        :title="`🛡️ ${getSafeBatchInfo(item).formulaText}\n單批可實現: +${formatNumber(getBatchProfit(item))} 銀\n🌟 理論每日極限 (日銷量×淨利): ${item.daily_avg_vol > 0 ? '+' + formatNumber(getItemDailyPotential(item)) + ' 銀/日' : '無銷量資料'}`">
                       <div v-if="getBatchProfit(item) > 0" class="font-extrabold text-amber-400 text-sm leading-tight">
                         +{{ formatNumber(getBatchProfit(item)) }}<span class="text-[10px] text-amber-300/80 font-normal ml-0.5">/批</span>
                       </div>
                       <div v-else class="text-gray-500 text-xs">
                         0<span class="text-[10px] ml-0.5">/批</span>
                       </div>
-                      <div v-if="getItemDailyPotential(item) > 0" class="text-[10px] text-gray-400 font-sans mt-0.5">
+                      <div v-if="item.daily_avg_vol > 0 && getItemDailyPotential(item) > 0" class="text-[10px] text-gray-400 font-sans mt-0.5">
                         極限: +{{ formatNumber(getItemDailyPotential(item)) }}/日
+                      </div>
+                      <div v-else class="text-[10px] text-gray-500 font-sans mt-0.5">
+                        極限: —
                       </div>
                     </td>
 
-                    <!-- 🛡️ 安全批量與加入按鈕 -->
+                    <!-- 🛡️ 安全批量與加入按鈕 (#4 完整公式算式與限制說明) -->
                     <td class="py-2.5 px-2 text-center font-sans whitespace-nowrap min-w-[90px]" @click.stop>
                       <button @click="addToBatch(item, getSafeBatchQty(item))"
                               :disabled="getSafeBatchQty(item) <= 0"
-                              :title="getSafeBatchQty(item) > 0 ? `加入推薦安全批量 (${getSafeBatchQty(item)} 件 | 單批淨利 ${formatNumber(getBatchProfit(item))} 銀 | 預估消化 ~${Math.max(1, Math.ceil(getSafeBatchQty(item) / Math.max(1, (item.daily_avg_vol || 1) * 0.4)))} 天 | 封頂 ${safeBatchCap || '不限'})` : '此裝備目前紅城材料現貨缺料 (0 件)，無法加入批量'"
+                              :title="getSafeBatchQty(item) > 0 ? `加入推薦安全批量 (${getSafeBatchQty(item)} 件 | 單批淨利 ${formatNumber(getBatchProfit(item))} 銀 | 預估消化 ~${Math.max(1, Math.ceil(getSafeBatchQty(item) / Math.max(1, (item.daily_avg_vol || 1) * 0.4)))} 天)\n📐 算式: ${getSafeBatchInfo(item).formulaText}` : getSafeBatchInfo(item).formulaText"
                               class="px-2 py-1 rounded text-[10px] font-bold transition shadow-sm flex items-center justify-center space-x-1 mx-auto whitespace-nowrap"
                               :class="getSafeBatchQty(item) > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'">
                         <span>{{ getSafeBatchQty(item) > 0 ? '🛡️' : '⚠️' }}</span>
                         <span>{{ getSafeBatchQty(item) > 0 ? `+${getSafeBatchQty(item)}` : '0 件' }}</span>
                       </button>
-                      <div v-if="tableDensity === 'detail'" class="text-[9px] text-gray-400 font-mono mt-0.5 whitespace-nowrap">安全批量 (封頂{{ safeBatchCap || '∞' }})</div>
+                      <div v-if="tableDensity === 'detail'" class="text-[9px] text-gray-400 font-sans mt-0.5 whitespace-nowrap" :title="getSafeBatchInfo(item).formulaText">{{ getSafeBatchInfo(item).limitReason || `封頂${safeBatchCap || '∞'}` }}</div>
                     </td>
 
                     <!-- 狀態 -->
@@ -1203,14 +1226,37 @@
                 </template>
               </tbody>
             </table>
-
-            <div v-if="filteredEquipments.length === 0" class="text-center py-10 text-gray-400">
-              無符合條件的裝備。
-            </div>
           </div>
 
-          <div v-if="filteredEquipments.length === 0" class="md:hidden text-center py-10 text-gray-400 text-xs">
-            無符合條件的裝備。
+          <!-- 空狀態診斷與一鍵救援卡 (#1 桌面與手機共用) -->
+          <div v-if="filteredEquipments.length === 0" class="p-8 text-center space-y-3 text-xs">
+            <div class="text-2xl">🔎</div>
+            <div class="text-sm font-bold text-white">
+              目前篩選條件下無符合的裝備
+              <span v-if="radarEmptyDiagnostics.query" class="text-amber-300">（搜尋：「{{ radarEmptyDiagnostics.query }}」）</span>
+            </div>
+            <div class="text-gray-400 flex flex-wrap justify-center gap-1.5">
+              <span>已套用條件：</span>
+              <span v-for="t in activeRadarFilterTags" :key="'empty_tag_' + t" class="px-1.5 py-0.5 rounded bg-albion-card border border-albion-border text-gray-300">{{ t }}</span>
+            </div>
+            <div v-if="radarEmptyDiagnostics.blockers.length > 0" class="max-w-xl mx-auto bg-amber-950/35 border border-amber-500/40 rounded-lg p-2.5 text-amber-200 space-y-1">
+              <div class="font-bold">💡 阻擋原因診斷（全庫共 {{ radarEmptyDiagnostics.totalMatchingSearch }} 件符合名稱）：</div>
+              <div v-for="b in radarEmptyDiagnostics.blockers" :key="b">• 被「{{ b }}」條件擋下</div>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2 pt-1">
+              <button v-if="searchQuery" @click="rescueClearSearch" class="px-3 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-200 border border-albion-border font-bold transition">
+                ✕ 清除搜尋
+              </button>
+              <button v-if="onlyCraftable" @click="rescueDisableCraftable" class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold transition">
+                🔓 關閉僅看現貨 ({{ radarEmptyDiagnostics.ifDisableCraftable }} 件)
+              </button>
+              <button v-if="costMode !== 'focus'" @click="rescueSwitchFocus" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold transition">
+                🔥 切換下專注 ({{ radarEmptyDiagnostics.ifSwitchFocus }} 件)
+              </button>
+              <button @click="rescueShowAllRadar" class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold transition">
+                👁️ 顯示全部（含虧損・缺料）
+              </button>
+            </div>
           </div>
 
           <!-- 分頁 (#11 換頁自動捲回頂端 + 每頁筆數 + 頁碼跳轉) -->
@@ -1248,7 +1294,7 @@
 
         
 
-        <!-- 數據摘要看板 (全庫概覽) -->
+        <!-- 數據摘要看板 (全庫概覽 #2 載入中不閃 0 #3 產地現貨足夠對照出處) -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
             <div class="text-[11px] text-gray-400 flex items-center justify-between">
@@ -1259,24 +1305,31 @@
               <span v-if="isLoadingRadar" class="text-sm text-amber-300 animate-pulse">載入中...</span>
               <template v-else>{{ equipments.length }} <span class="text-xs text-gray-500 font-normal">件 (4.0~8.3)</span></template>
             </div>
-            <div class="text-[10px] text-emerald-400 mt-0.5 font-bold">
-              目前模式可獲利: {{ profitableRoyalCount }} 件 ({{ ((profitableRoyalCount / (equipments.length || 1)) * 100).toFixed(0) }}%)
+            <div class="text-[10px] text-emerald-400 mt-0.5 font-bold flex flex-wrap gap-x-2">
+              <template v-if="isLoadingRadar">正在計算皇家城市利潤...</template>
+              <template v-else>
+                <span>可獲利: {{ profitableRoyalCount }} 件</span>
+                <span class="text-amber-300/90 font-normal" title="全庫(含虧損)產地現貨可造 >= 1 件的總品項數">｜產地現貨足夠: <b class="font-mono">{{ countRoyalCraftableItems }}</b> 件</span>
+              </template>
             </div>
           </div>
 
           <div class="bg-albion-panel border border-emerald-900/40 rounded-lg p-3">
             <div class="text-[11px] text-emerald-400">全庫・無專注可賺 (加成城 24.8% / 紅城 15.2%)</div>
             <div class="text-xl font-bold text-emerald-400 mt-0.5 font-mono">
-              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">載入中...</span>
               <template v-else>{{ countRoyalNoFocus }} <span class="text-xs font-normal">件</span></template>
             </div>
-            <div class="text-[10px] text-emerald-400/80 mt-0.5">{{ ((countRoyalNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 基礎返還盈利覆蓋率</div>
+            <div class="text-[10px] text-emerald-400/80 mt-0.5">
+              <template v-if="isLoadingRadar">正在計算覆蓋率...</template>
+              <template v-else>{{ ((countRoyalNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 基礎返還盈利覆蓋率</template>
+            </div>
           </div>
 
           <div class="bg-albion-panel border border-sky-900/40 rounded-lg p-3">
             <div class="text-[11px] text-sky-400">全庫・下專注可賺 (47.9% 返還)</div>
             <div class="text-xl font-bold text-sky-400 mt-0.5 font-mono">
-              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">載入中...</span>
               <template v-else>{{ countRoyalFocusTotal }} <span class="text-xs font-normal">件</span> <span class="text-[11px] text-sky-300/90 font-normal">(專注新增 +{{ countRoyalFocus }})</span></template>
             </div>
             <div class="text-[10px] text-sky-400/80 mt-0.5">含無專注可賺品項，高階附魔首選</div>
@@ -1287,10 +1340,13 @@
               <span>🌟 皇家理論每日天花板榜首</span>
               <button @click.stop="openGlossary('realizable_vs_daily')" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold hover:bg-amber-400" title="計算方式：黑市全日銷量 × 皇家單件淨利">日銷量×淨利 ?</button>
             </div>
-            <div class="text-xl font-bold text-amber-400 mt-0.5 font-mono">+{{ formatNumber(maxRoyalPotentialItem.potential) }} <span class="text-xs text-amber-200/80 font-normal">銀/日</span></div>
+            <div class="text-xl font-bold text-amber-400 mt-0.5 font-mono">
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">計算中...</span>
+              <template v-else>+{{ formatNumber(maxRoyalPotentialItem.potential) }} <span class="text-xs text-amber-200/80 font-normal">銀/日</span></template>
+            </div>
             <div class="text-[10px] text-gray-300 truncate mt-0.5 flex items-center justify-between">
-              <span class="truncate">{{ maxRoyalPotentialItem.name || '-' }}</span>
-              <span class="text-amber-300/90 font-mono shrink-0 ml-1">({{ Math.round(maxRoyalPotentialItem.vol) }} 件/日)</span>
+              <span class="truncate">{{ isLoadingRadar ? '請稍候...' : (maxRoyalPotentialItem.name || '-') }}</span>
+              <span v-if="!isLoadingRadar" class="text-amber-300/90 font-mono shrink-0 ml-1">({{ formatDailyVol(maxRoyalPotentialItem.vol) }})</span>
             </div>
           </div>
         </div>
@@ -1302,7 +1358,9 @@
               <span>🏰</span>
               <span>指定製造城市快選 (五大皇家城 +15% &amp; 迷霧城背包/披風 +15%，紅城戰拳作基準對照):</span>
             </div>
-            <span class="text-[11px] text-amber-300 font-mono">共 {{ filteredRoyalEquipments.length }} 件符合品項</span>
+            <span class="text-[11px] text-amber-300 font-mono">
+              {{ isLoadingRadar ? '載入中...' : `共 ${filteredRoyalEquipments.length} 件符合品項` }}
+            </span>
           </div>
 
           <div class="flex items-center space-x-1.5 overflow-x-auto pb-1">
@@ -1387,11 +1445,14 @@
           <!-- 關鍵參數：搜尋、計算模式(按鈕組)、排序(推薦4項)、現貨可造 (收單基準綁定7日均價，狀態過濾綁定只看賺錢，出貨模式綁定掛單制) -->
           <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-albion-border/40 text-xs">
             
-            <!-- 搜尋 -->
-            <div class="flex-1 min-w-[200px]">
+            <!-- 搜尋 (#1 預設可搜詞 + 清除鈕) -->
+            <div class="flex-1 min-w-[200px] relative">
               <input type="text" v-model="royalSearchQuery" 
-                     placeholder="搜尋裝備名稱/城市 (例: 闊劍, 長弓, 白城)..." 
-                     class="w-full px-3 py-1.5 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500">
+                     placeholder="搜尋裝備名稱/城市 (例: 詛咒長杖, 斧, 白城)..." 
+                     class="w-full px-3 py-1.5 pr-7 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500">
+              <button v-if="royalSearchQuery" @click="royalSearchQuery = ''"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs"
+                      title="清除搜尋">✕</button>
             </div>
 
             <!-- 利潤計算成本模式按鈕組 (全站共用) -->
@@ -1430,10 +1491,10 @@
               <button @click="royalOnlyCraftable = !royalOnlyCraftable"
                       :class="royalOnlyCraftable ? 'bg-emerald-600 text-white font-extrabold shadow ring-1 ring-emerald-400' : 'bg-albion-card hover:bg-albion-hover text-emerald-300 border border-emerald-600/50'"
                       class="px-2.5 py-1 rounded text-xs transition flex items-center space-x-1.5"
-                      :title="`目前模式可賺且產地現貨充足品項 ${countRoyalProfitableCraftable} 件（全庫產地現貨充足共 ${countRoyalCraftableItems} 件）`">
+                      :title="`目前模式可賺且產地現貨充足品項 ${countRoyalProfitableCraftable} 件（對照左上「產地現貨足夠」共 ${countRoyalCraftableItems} 件含虧損）`">
                 <span>🛡️ 僅看現貨可造</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded font-mono" :class="royalOnlyCraftable ? 'bg-black text-emerald-300' : 'bg-emerald-950 text-emerald-200'">
-                  可賺 {{ countRoyalProfitableCraftable }} / 全庫 {{ countRoyalCraftableItems }}
+                  {{ isLoadingRadar ? '載入中...' : `可賺 ${countRoyalProfitableCraftable} / 現貨夠 ${countRoyalCraftableItems}` }}
                 </span>
               </button>
 
@@ -1449,7 +1510,10 @@
         <!-- 皇家列表口徑狀態條 -->
         <div id="royal-table-top" class="bg-albion-card/70 border border-albion-border/70 rounded-lg px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="font-bold text-white">
+            <span v-if="isLoadingRadar" class="font-bold text-amber-300 animate-pulse">
+              ⏳ 正在載入皇家產地與黑市行情...
+            </span>
+            <span v-else class="font-bold text-white">
               目前顯示 <span class="text-amber-300 font-mono">{{ filteredRoyalEquipments.length }}</span>／全庫皇家可賺 <span class="text-emerald-300 font-mono">{{ profitableRoyalCount }}</span> 件
             </span>
             <span class="text-gray-500">·</span>
@@ -1458,6 +1522,10 @@
                   class="text-[10px] px-1.5 py-0.5 rounded bg-albion-panel text-gray-300 border border-albion-border">
               {{ tag }}
             </span>
+            <button v-if="royalProfitFilter === 'all'" @click="royalProfitFilter = 'profitable'"
+                    class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 hover:bg-emerald-900">
+              ↩ 返回僅看可賺
+            </button>
           </div>
           <div v-if="lastScanTime" class="text-[11px] text-gray-400 font-mono">
             最後更新: {{ formatTaipeiDateTime(lastScanTime) }}
@@ -1518,9 +1586,9 @@
                   <div class="text-[9px] text-gray-400">{{ getRoyalSafeBatchQty(item) }}件/批</div>
                 </div>
                 <div>
-                  <div class="text-[9px] text-gray-400">日銷量 / 極限</div>
-                  <div class="font-bold text-white">{{ Math.round(item.daily_avg_vol || 0) }}/日</div>
-                  <div class="text-[9px] text-gray-400">+{{ formatNumber(getRoyalDailyPotential(item)) }}</div>
+                  <div class="text-[9px] text-gray-400">日銷量 / 理論極限</div>
+                  <div class="font-bold text-white">{{ formatDailyVol(item.daily_avg_vol) }}</div>
+                  <div class="text-[9px] text-gray-400">{{ item.daily_avg_vol > 0 && getRoyalDailyPotential(item) > 0 ? '+' + formatNumber(getRoyalDailyPotential(item)) : '—' }}</div>
                 </div>
               </div>
             </div>
@@ -1698,22 +1766,22 @@
                       <div v-else class="text-gray-500 text-[11px]">-</div>
                     </td>
 
-                    <!-- 安全批量可實現 / 自訂批量 & 消化天數 (#3) -->
+                    <!-- 安全批量可實現 / 自訂批量 & 消化天數 (#3, #4, #5) -->
                     <td class="py-2.5 px-2 text-right font-mono whitespace-nowrap min-w-[155px]"
-                        :title="`🛡️ 安全批量 (${getRoyalSafeBatchQty(item)}件): +${formatNumber(getRoyalBatchProfit(item))} 銀\n📦 自訂批量 (${royalBatchQty}件): ${getRoyalCustomBatchProfit(item) > 0 ? '+' : ''}${formatNumber(getRoyalCustomBatchProfit(item))} 銀\n⏳ 預估消化天數: 約 ${getRoyalDigestionDays(item)} 天 (黑市日銷 ${Math.round(item.daily_avg_vol || 0)} 件)`">
+                        :title="`🛡️ ${getRoyalSafeBatchInfo(item).formulaText}\n單批可實現: +${formatNumber(getRoyalBatchProfit(item))} 銀\n📦 自訂批量 (${royalBatchQty}件): ${getRoyalCustomBatchProfit(item) > 0 ? '+' : ''}${formatNumber(getRoyalCustomBatchProfit(item))} 銀\n🌟 理論極限: ${item.daily_avg_vol > 0 ? '+' + formatNumber(getRoyalDailyPotential(item)) + '/日' : '無銷量資料'}\n⏳ 預估消化: 約 ${getRoyalDigestionDays(item)} 天 (${formatDailyVol(item.daily_avg_vol)})`">
                       <div v-if="getRoyalBatchProfit(item) > 0" class="font-extrabold text-sm leading-tight text-amber-400">
                         +{{ formatNumber(getRoyalBatchProfit(item)) }}
                         <span class="text-[10px] text-gray-400 font-normal">({{ getRoyalSafeBatchQty(item) }}件)</span>
                       </div>
                       <div v-else class="text-gray-500 text-xs">
-                        0 <span class="text-[10px]">({{ getRoyalSafeBatchQty(item) }}件)</span>
+                        {{ item.daily_avg_vol > 0 ? `0 (${getRoyalSafeBatchQty(item)}件)` : '— (無銷量)' }}
                       </div>
                       <div class="mt-0.5 flex items-center justify-end space-x-1">
-                        <span v-if="tableDensity === 'detail' && getRoyalCustomBatchProfit(item) !== 0" class="text-[9px] text-gray-400">
-                          {{ royalBatchQty }}件:+{{ formatNumber(getRoyalCustomBatchProfit(item)) }}
+                        <span v-if="tableDensity === 'detail' && item.daily_avg_vol > 0 && getRoyalDailyPotential(item) > 0" class="text-[9px] text-gray-400">
+                          極限:+{{ formatNumber(getRoyalDailyPotential(item)) }}/日
                         </span>
-                        <span class="text-[9px] px-1.5 py-0.2 rounded border font-sans font-medium" :class="getRoyalDigestionClass(item)">
-                          ⏳ {{ getRoyalDigestionDays(item) }}天
+                        <span class="text-[9px] px-1.5 py-0.2 rounded border font-sans font-medium" :class="item.daily_avg_vol > 0 ? getRoyalDigestionClass(item) : 'bg-gray-800 text-gray-400 border-gray-700'">
+                          {{ item.daily_avg_vol > 0 ? `⏳ ${getRoyalDigestionDays(item)}天 (${formatDailyVol(item.daily_avg_vol)})` : '無銷量資料' }}
                         </span>
                       </div>
                     </td>
@@ -1725,7 +1793,7 @@
                                 :disabled="getRoyalSafeBatchQty(item) <= 0"
                                 class="px-2 py-1 rounded font-extrabold text-[11px] transition shadow flex items-center space-x-0.5"
                                 :class="getRoyalSafeBatchQty(item) > 0 ? 'bg-amber-600 hover:bg-amber-500 text-black' : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'"
-                                :title="getRoyalSafeBatchQty(item) > 0 ? `加入皇家推薦安全批量 (${getRoyalSafeBatchQty(item)} 件)` : '產地目前現貨缺料 (0 件)'">
+                                :title="getRoyalSafeBatchQty(item) > 0 ? `加入皇家推薦安全批量 (${getRoyalSafeBatchQty(item)} 件)\n📐 算式: ${getRoyalSafeBatchInfo(item).formulaText}` : getRoyalSafeBatchInfo(item).formulaText">
                           <span>{{ getRoyalSafeBatchQty(item) > 0 ? '🛡️' : '⚠️' }}</span>
                           <span>{{ getRoyalSafeBatchQty(item) > 0 ? `+${getRoyalSafeBatchQty(item)}` : '0件' }}</span>
                         </button>
@@ -1832,14 +1900,37 @@
                 </template>
               </tbody>
             </table>
-
-            <div v-if="filteredRoyalEquipments.length === 0" class="text-center py-10 text-gray-400">
-              無符合條件的皇家製造裝備。
-            </div>
           </div>
 
-          <div v-if="filteredRoyalEquipments.length === 0" class="md:hidden text-center py-10 text-gray-400 text-xs">
-            無符合條件的皇家製造裝備。
+          <!-- 皇家空狀態診斷與一鍵救援卡 (#1) -->
+          <div v-if="filteredRoyalEquipments.length === 0" class="p-8 text-center space-y-3 text-xs">
+            <div class="text-2xl">🔎</div>
+            <div class="text-sm font-bold text-white">
+              目前篩選條件下無符合的皇家製造裝備
+              <span v-if="royalEmptyDiagnostics.query" class="text-amber-300">（搜尋：「{{ royalEmptyDiagnostics.query }}」）</span>
+            </div>
+            <div class="text-gray-400 flex flex-wrap justify-center gap-1.5">
+              <span>已套用條件：</span>
+              <span v-for="t in activeRoyalFilterTags" :key="'royal_empty_' + t" class="px-1.5 py-0.5 rounded bg-albion-card border border-albion-border text-gray-300">{{ t }}</span>
+            </div>
+            <div v-if="royalEmptyDiagnostics.blockers.length > 0" class="max-w-xl mx-auto bg-amber-950/35 border border-amber-500/40 rounded-lg p-2.5 text-amber-200 space-y-1">
+              <div class="font-bold">💡 阻擋原因診斷（全庫共 {{ royalEmptyDiagnostics.totalMatchingSearch }} 件符合名稱）：</div>
+              <div v-for="b in royalEmptyDiagnostics.blockers" :key="b">• 被「{{ b }}」條件擋下</div>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2 pt-1">
+              <button v-if="royalSearchQuery" @click="rescueRoyalClearSearch" class="px-3 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-200 border border-albion-border font-bold transition">
+                ✕ 清除搜尋
+              </button>
+              <button v-if="royalOnlyCraftable" @click="rescueRoyalDisableCraftable" class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold transition">
+                🔓 關閉僅看現貨 ({{ royalEmptyDiagnostics.ifDisableCraftable }} 件)
+              </button>
+              <button v-if="costMode !== 'focus'" @click="rescueRoyalSwitchFocus" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold transition">
+                🔥 切換下專注 ({{ royalEmptyDiagnostics.ifSwitchFocus }} 件)
+              </button>
+              <button @click="rescueRoyalShowAll" class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold transition">
+                👁️ 顯示全部（含虧損・缺料）
+              </button>
+            </div>
           </div>
 
           <!-- 分頁控制 (#11 換頁捲回頂端 + 每頁筆數 + 跳頁) -->
@@ -2412,25 +2503,26 @@
             </div>
           </div>
 
-          <!-- 時效統計與超期提醒橫幅 (#5 雙城新鮮度 + 紅城無資料分離標註) -->
+          <!-- 時效統計與超期提醒橫幅 (#6 新鮮門檻明確標示，嚴格區分「缺報價」與「舊報價」) -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-albion-border/40 text-[11px]">
             <div class="flex flex-wrap items-center gap-2 font-mono">
-              <span class="text-gray-400">雙城時效概況:</span>
+              <span class="text-gray-400">雙城時效 (新鮮門檻 ≤24小時 · 台北時間):</span>
               <span class="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[10px]"
-                    title="產地與紅城皆有近期更新報價">
-                ⚡ 雙城皆新鮮: {{ materialsFreshCount }} 款
+                    title="產地與紅城皆有賣單且均在 24 小時內更新">
+                ⚡ 雙城新鮮(≤24h): {{ materialsFreshCount }} 款
               </span>
-              <span class="px-1.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800 text-[10px]">
-                🏭 產地新鮮: {{ materialsRefiningFreshCount }} 款
+              <span class="px-1.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800 text-[10px]"
+                    title="產地精煉城賣單在 24 小時內更新">
+                🏭 產地新鮮(≤24h): {{ materialsRefiningFreshCount }} 款
               </span>
-              <span v-if="materialsMissingCaerleonCount > 0" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 text-[10px]">
-                ❓ 紅城無報價: {{ materialsMissingCaerleonCount }} 款
+              <span v-if="materialsMissingQuoteCount > 0" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600 text-[10px]">
+                ❓ 缺報價: {{ materialsMissingQuoteCount }} 款
               </span>
               <span v-if="materialsStaleCount > 0" class="px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800 text-[10px]">
-                ⚠️ 1-3天前: {{ materialsStaleCount }} 款
+                ⚠️ 舊報價 1~3天: {{ materialsStaleCount }} 款
               </span>
               <span v-if="materialsExpiredCount > 0" class="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[10px] font-bold">
-                🚨 >3天/缺報價: {{ materialsExpiredCount }} 款
+                🚨 過期報價 &gt;3天: {{ materialsExpiredCount }} 款
               </span>
             </div>
 
@@ -2439,13 +2531,28 @@
             </div>
           </div>
 
-          <!-- 若有超過 1 天的舊行情，主動顯示提醒 banner -->
+          <!-- 缺報價提醒 (與舊報價嚴格分開) -->
+          <div v-if="materialsMissingQuoteCount > 0" 
+               class="bg-slate-900/70 border border-slate-600/60 rounded p-2 text-xs text-slate-200 flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <span class="text-base">❓</span>
+              <span>
+                <strong>{{ materialsMissingQuoteCount }} 款缺報價</strong>（紅城缺賣單 {{ materialsMissingCaerleonCount }} 款、產地缺賣單 {{ materialsMissingRefiningCount }} 款）：目前市場暫無賣單或 AODP 尚未回報價格，不納入新鮮計算；您可點擊價格旁的 <strong>✏️</strong> 手動補填遊戲內價格。
+              </span>
+            </div>
+            <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0 text-amber-300">
+              重抓報價
+            </button>
+          </div>
+
+          <!-- 舊報價提醒 (>24小時以上，僅計真實有時間戳者) -->
           <div v-if="materialsExpiredCount > 0 || materialsStaleCount > 0" 
                class="bg-amber-950/30 border border-amber-700/50 rounded p-2 text-xs text-amber-300 flex items-center justify-between">
             <div class="flex items-center space-x-2">
               <span class="text-base">⚠️</span>
               <span>
-                偵測到部分材料報價已是 <strong>{{ materialsExpiredCount > 0 ? '3天前以上' : '1天前' }}</strong> 的歷史存檔，若要取得最新各城交易盤口與精準價差，建議點擊上方 <strong>【主動更新跨城行情】</strong>；若 AODP 尚未同步該城（如白城），也可直接點擊單價旁的 <strong>✏️</strong> 手動填入遊戲內最新價格。
+                舊報價提醒（超過 24 小時新鮮門檻）：共有
+                <strong v-if="materialsStaleCount > 0">{{ materialsStaleCount }} 款為 1~3 天前</strong><span v-if="materialsStaleCount > 0 && materialsExpiredCount > 0">、</span><strong v-if="materialsExpiredCount > 0">{{ materialsExpiredCount }} 款超過 3 天前</strong>，建議點擊上方 <strong>【主動更新跨城行情】</strong> 同步最新價格。
               </span>
             </div>
             <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0">
@@ -3491,6 +3598,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="/static/js/main.js?v=20261213b" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261213b')"></script>
+  <script type="module" src="/static/js/main.js?v=20261214a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261214a')"></script>
 </body>
 </html>

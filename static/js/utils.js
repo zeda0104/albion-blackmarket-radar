@@ -147,6 +147,121 @@ export const formatSilverShort = (num) => {
   return formatNumber(n);
 };
 
+export const formatDailyVol = (vol) => {
+  const v = Number(vol) || 0;
+  if (v <= 0) return '無銷量';
+  if (v < 1) return `${v.toFixed(1)} 件/日`;
+  return `${Math.round(v)} 件/日`;
+};
+
+export const computeSafeBatchBreakdown = ({
+  dailyVol = 0,
+  unitCost = 0,
+  unitProfit = 0,
+  craftableQty = null,
+  bubbleRisk = 'stable',
+  safeBatchPct = 0.15,
+  safeBatchCap = 50,
+} = {}) => {
+  const v = Number(dailyVol) || 0;
+  const pct = Number(safeBatchPct) || 0.15;
+  const cap = Number(safeBatchCap) || 0;
+  const cQty = (craftableQty !== undefined && craftableQty !== null) ? Number(craftableQty) : null;
+
+  if (cQty !== null && cQty <= 0) {
+    return {
+      qty: 0,
+      baseQty: 0,
+      capitalCap: 0,
+      craftableCap: 0,
+      limitReason: '現貨缺料 (0 件)',
+      formulaText: '現貨可造量 = 0 → 安全批量 0 件',
+    };
+  }
+  if (v <= 0) {
+    return {
+      qty: 0,
+      baseQty: 0,
+      capitalCap: 0,
+      craftableCap: cQty,
+      limitReason: '無近期黑市銷量 (0 件/日)',
+      formulaText: '7 日日均銷量 = 0 → 安全批量 0 件',
+    };
+  }
+  if (v < 1) {
+    return {
+      qty: 1,
+      baseQty: 1,
+      capitalCap: unitCost > 0 ? Math.max(1, Math.floor(1500000 / unitCost)) : null,
+      craftableCap: cQty,
+      limitReason: '低日銷試單 (1 件)',
+      formulaText: `日均銷 ${v.toFixed(1)} < 1 → 保守試單 1 件`,
+    };
+  }
+
+  const rawBase = v <= 100
+    ? (v * pct)
+    : (100.0 * pct + Math.sqrt((v - 100.0) * 100.0) * pct * 0.5);
+  const baseQty = Math.max(1, Math.round(rawBase));
+  const antiStuckCap = Math.max(1, Math.floor(v * 0.25));
+  let qty = baseQty;
+  const steps = [
+    v <= 100
+      ? `基礎量: round(${Math.round(v)} × ${Math.round(pct * 100)}%) = ${baseQty}`
+      : `基礎量: round(100×${Math.round(pct * 100)}% + √((${Math.round(v)}-100)×100)×${(pct * 50).toFixed(1)}%) = ${baseQty}`,
+  ];
+  let limitReason = '銷量基礎比例';
+
+  const TARGET_BATCH_PROFIT = 50000;
+  if (unitProfit > 0 && qty * unitProfit < TARGET_BATCH_PROFIT) {
+    const profitNeed = Math.ceil(TARGET_BATCH_PROFIT / unitProfit);
+    const bumped = Math.min(Math.max(qty, profitNeed), antiStuckCap);
+    if (bumped !== qty) {
+      qty = bumped;
+      steps.push(`低利補量(目標5萬/批, 上限25%日銷=${antiStuckCap}): → ${qty}`);
+      limitReason = `單批補量至 5 萬門檻 (受25%日銷=${antiStuckCap}限制)`;
+    }
+  }
+
+  let capitalCap = null;
+  if (unitCost > 0) {
+    capitalCap = Math.max(1, Math.floor(1500000 / unitCost));
+    if (capitalCap < qty) {
+      qty = capitalCap;
+      steps.push(`150萬單批資金上限: ⌊1,500,000 ÷ ${formatNumber(unitCost)}⌋ = ${capitalCap}`);
+      limitReason = `單批 150 萬資金上限 (⌊1,500,000÷${formatNumber(unitCost)}⌋=${capitalCap})`;
+    }
+  }
+
+  if (cQty !== null && cQty > 0 && cQty < qty) {
+    qty = Math.floor(cQty);
+    steps.push(`盤口現貨深度上限: ${qty}`);
+    limitReason = `現貨可造上限 (${qty} 件)`;
+  }
+
+  if (bubbleRisk === 'high_risk') {
+    qty = Math.max(1, Math.floor(qty / 2));
+    steps.push(`暴漲泡沫風險折半: ÷2 → ${qty}`);
+    limitReason = `⚠️ 暴漲泡沫折半 (${qty} 件)`;
+  }
+
+  if (cap > 0 && cap < qty) {
+    qty = cap;
+    steps.push(`單品封頂設定: min(..., ${cap}) = ${cap}`);
+    limitReason = `單品封頂 ${cap} 件`;
+  }
+
+  qty = Math.max(1, Math.round(qty));
+  return {
+    qty,
+    baseQty,
+    capitalCap,
+    craftableCap: cQty,
+    limitReason,
+    formulaText: steps.join(' → ') + ` ⇒ 安全批量 ${qty} 件`,
+  };
+};
+
 export const getMaterialSpreadStatus = (m) => {
   if (!m) {
     return { code: 'no_caerleon', label: '紅城無資料', detail: '缺紅城報價', badgeClass: 'bg-slate-800 text-slate-400 border border-slate-600/60' };
@@ -191,10 +306,10 @@ export const GLOSSARY_ITEMS = [
   },
   {
     key: 'safe_batch',
-    title: '安全批量 (Safe Batch)',
+    title: '安全批量 (Safe Batch) 計算公式',
     category: '風控量化',
-    summary: '結合「7 天黑市日均銷量、150 萬單批資金上限、盤口現貨上限與泡沫風險折半」的建議單次製造量。',
-    detail: '避免一次製造過多壓單卡死資金；缺料 (0 件) 時強制回傳 0。出現「⚠️ 暴漲」泡沫時會自動減半保守控量。',
+    summary: '結合日均銷量、5 萬低利補量、單批 150 萬資金上限、現貨深度、暴漲折半與單品封頂的精算建議量。',
+    detail: '步驟：(1) 缺料(0)或無銷量(0/日)直接為 0；(2) 日銷≤100 取 round(日銷×15%)，日銷>100 取 round(15 + √((日銷-100)×100)×7.5%)；(3) 若單批淨利<5萬則補量至 ≤25%日銷；(4) 受限於 ⌊1,500,000 ÷ 實質單件成本⌋ 資金上限；(5) 受限於現貨可造量；(6) ⚠️暴漲折半後再套用單品封頂(預設50)。把滑鼠移到任何裝備的【🛡️ +批量】按鈕上可直接看到該裝備的完整算式。',
   },
   {
     key: 'realizable_vs_daily',

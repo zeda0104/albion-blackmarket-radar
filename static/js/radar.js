@@ -5,8 +5,15 @@ import {
   apiSaveConfig,
   apiRefreshMaterials,
   apiSaveManualMaterialPrice,
-} from './api.js?v=20261213b';
-import { formatMaterialAge, formatNumber, matchItemCategory, getRoyalItemCost, safeParseJSON } from './utils.js?v=20261213b';
+} from './api.js?v=20261214a';
+import {
+  formatMaterialAge,
+  formatNumber,
+  matchItemCategory,
+  getRoyalItemCost,
+  safeParseJSON,
+  computeSafeBatchBreakdown,
+} from './utils.js?v=20261214a';
 
 export function useRadar(state, specs) {
   const { computed } = window.Vue;
@@ -70,16 +77,20 @@ export function useRadar(state, specs) {
 
   const materialsFreshCount = computed(() => {
     return materials.value.filter(m => {
+      const hasRef = (m.refining_price || 0) > 0;
+      const hasCaer = (m.caerleon_price || 0) > 0 && (m.sell_min || m.caerleon_price || 0) > 0;
+      if (!hasRef || !hasCaer) return false;
       const refAge = formatMaterialAge(m.refining_updated_at);
       const caerAge = formatMaterialAge(m.caerleon_updated_at);
       const refOk = refAge.level === 'fresh' || refAge.level === 'recent';
-      const caerOk = (m.caerleon_price || 0) > 0 && (caerAge.level === 'fresh' || caerAge.level === 'recent');
+      const caerOk = caerAge.level === 'fresh' || caerAge.level === 'recent';
       return refOk && caerOk;
     }).length;
   });
 
   const materialsRefiningFreshCount = computed(() => {
     return materials.value.filter(m => {
+      if (!((m.refining_price || 0) > 0)) return false;
       const age = formatMaterialAge(m.refining_updated_at);
       return age.level === 'fresh' || age.level === 'recent';
     }).length;
@@ -89,19 +100,38 @@ export function useRadar(state, specs) {
     return materials.value.filter(m => !(m.caerleon_price > 0) || !(m.sell_min || m.caerleon_price || 0)).length;
   });
 
+  const materialsMissingRefiningCount = computed(() => {
+    return materials.value.filter(m => !(m.refining_price > 0)).length;
+  });
+
+  const materialsMissingQuoteCount = computed(() => {
+    return materials.value.filter(m => {
+      const missingRef = !(m.refining_price > 0);
+      const missingCaer = !(m.caerleon_price > 0) || !(m.sell_min || m.caerleon_price || 0);
+      return missingRef || missingCaer;
+    }).length;
+  });
+
   const materialsStaleCount = computed(() => {
     return materials.value.filter(m => {
+      const hasRef = (m.refining_price || 0) > 0;
+      const hasCaer = (m.caerleon_price || 0) > 0 && (m.sell_min || m.caerleon_price || 0) > 0;
       const refAge = formatMaterialAge(m.refining_updated_at);
       const caerAge = formatMaterialAge(m.caerleon_updated_at);
-      return refAge.level === 'stale' || ((m.caerleon_price || 0) > 0 && caerAge.level === 'stale');
+      const refExp = hasRef && refAge.level === 'expired';
+      const caerExp = hasCaer && caerAge.level === 'expired';
+      if (refExp || caerExp) return false;
+      return (hasRef && refAge.level === 'stale') || (hasCaer && caerAge.level === 'stale');
     }).length;
   });
 
   const materialsExpiredCount = computed(() => {
     return materials.value.filter(m => {
+      const hasRef = (m.refining_price || 0) > 0;
+      const hasCaer = (m.caerleon_price || 0) > 0 && (m.sell_min || m.caerleon_price || 0) > 0;
       const refAge = formatMaterialAge(m.refining_updated_at);
       const caerAge = formatMaterialAge(m.caerleon_updated_at);
-      return refAge.level === 'expired' || refAge.level === 'unknown' || !(m.caerleon_price > 0) || caerAge.level === 'expired';
+      return (hasRef && refAge.level === 'expired') || (hasCaer && caerAge.level === 'expired');
     }).length;
   });
 
@@ -549,49 +579,22 @@ export function useRadar(state, specs) {
     return Math.round(avg * feeFactor - cost - stationFee + subsidy);
   };
 
-  const getSafeBatchQty = (item) => {
-    if (!item) return 0;
-    if (item.craftable_qty !== undefined && item.craftable_qty !== null && Number(item.craftable_qty) <= 0) {
-      return 0;
+  const getSafeBatchInfo = (item) => {
+    if (!item) {
+      return { qty: 0, baseQty: 0, capitalCap: 0, craftableCap: 0, limitReason: '', formulaText: '' };
     }
-    const dailyVol = item.daily_avg_vol || 0;
-    if (dailyVol < 1) return 1;
-
-    const pct = safeBatchPct.value || 0.15;
-    const baseQty = dailyVol <= 100
-      ? (dailyVol * pct)
-      : (100.0 * pct + Math.sqrt((dailyVol - 100.0) * 100.0) * pct * 0.5);
-
-    const antiStuckCap = Math.max(1, Math.floor(dailyVol * 0.25));
-    let qty = Math.max(1, Math.round(baseQty));
-
-    const unitProfit = getItemProfit(item);
-    const TARGET_BATCH_PROFIT = 50000;
-    if (unitProfit > 0 && qty * unitProfit < TARGET_BATCH_PROFIT) {
-      const profitNeed = Math.ceil(TARGET_BATCH_PROFIT / unitProfit);
-      qty = Math.min(Math.max(qty, profitNeed), antiStuckCap);
-    }
-
-    const unitCost = getItemCost(item, costMode.value === 'focus');
-    if (unitCost > 0) {
-      const capitalCap = Math.max(1, Math.floor(1500000 / unitCost));
-      qty = Math.min(qty, capitalCap);
-    }
-
-    if (item.craftable_qty && item.craftable_qty > 0) {
-      qty = Math.min(qty, Math.floor(item.craftable_qty));
-    }
-
-    if (item.bubble_risk === 'high_risk') {
-      qty = Math.max(1, Math.floor(qty / 2));
-    }
-
-    const cap = safeBatchCap.value;
-    if (cap && cap > 0) {
-      qty = Math.min(qty, cap);
-    }
-    return Math.max(1, Math.round(qty));
+    return computeSafeBatchBreakdown({
+      dailyVol: item.daily_avg_vol || 0,
+      unitCost: getItemCost(item, costMode.value === 'focus'),
+      unitProfit: getItemProfit(item),
+      craftableQty: item.craftable_qty,
+      bubbleRisk: item.bubble_risk || 'stable',
+      safeBatchPct: safeBatchPct.value || 0.15,
+      safeBatchCap: safeBatchCap.value,
+    });
   };
+
+  const getSafeBatchQty = (item) => getSafeBatchInfo(item).qty;
 
   const getBatchProfit = (item) => {
     const profit = getItemProfit(item);
@@ -687,6 +690,7 @@ export function useRadar(state, specs) {
   const activeRadarFilterTags = computed(() => {
     const tags = [];
     tags.push(onlyCraftable.value ? '僅看現貨可造' : '含缺料裝備');
+    tags.push(profitFilter.value === 'all' ? '含虧損・無單品項' : '僅看可賺');
     tags.push(costMode.value === 'focus' ? '下專注' : '無專注');
     tags.push(sellMode.value === 'order' ? '掛單出貨' : '即時砸單');
     if (selectedWorkshops.value && selectedWorkshops.value.length > 0) {
@@ -810,7 +814,9 @@ export function useRadar(state, specs) {
       list = list.filter(e => isItemInDailyBonus(e));
     }
 
-    list = list.filter(e => getItemProfit(e) > 0);
+    if (profitFilter.value !== 'all') {
+      list = list.filter(e => getItemProfit(e) > 0);
+    }
 
     if (searchQuery.value.trim()) {
       const q = searchQuery.value.trim().toLowerCase();
@@ -825,6 +831,12 @@ export function useRadar(state, specs) {
       const aStock = (a.craftable_qty === undefined || a.craftable_qty === null || a.craftable_qty > 0) ? 1 : 0;
       const bStock = (b.craftable_qty === undefined || b.craftable_qty === null || b.craftable_qty > 0) ? 1 : 0;
       if (aStock !== bStock) return bStock - aStock;
+
+      if (sortBy.value === 'potential_desc' || sortBy.value === 'batch_profit_desc') {
+        const aHasVol = (a.daily_avg_vol || 0) > 0 ? 1 : 0;
+        const bHasVol = (b.daily_avg_vol || 0) > 0 ? 1 : 0;
+        if (aHasVol !== bHasVol) return bHasVol - aHasVol;
+      }
 
       if (sortBy.value === 'batch_profit_desc') {
         return getBatchProfit(b) - getBatchProfit(a);
@@ -860,6 +872,64 @@ export function useRadar(state, specs) {
   const countCraftableItems = computed(() => {
     return equipments.value.filter(e => (e.craftable_qty !== undefined ? e.craftable_qty >= 1 : e.is_depth_sufficient !== false)).length;
   });
+
+  const radarEmptyDiagnostics = computed(() => {
+    const q = searchQuery.value.trim().toLowerCase();
+    const matchedAll = q
+      ? equipments.value.filter(e =>
+          e.name.toLowerCase().includes(q) ||
+          e.subcat.toLowerCase().includes(q) ||
+          e.tier.includes(q)
+        )
+      : equipments.value;
+    const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
+    const calcProfit = (e, isFocus) => {
+      const p = getItemPrice(e);
+      if (p <= 0) return -1;
+      const cost = getItemCost(e, isFocus);
+      if (cost <= 0) return -1;
+      return Math.round(p * feeFactor - cost - getItemStationFee(e) + getItemJournalSubsidy(e));
+    };
+    const isCraftOk = (e) => (e.craftable_qty !== undefined ? e.craftable_qty >= 1 : e.is_depth_sufficient !== false);
+    const isCurFocus = costMode.value === 'focus';
+    const ifDisableCraftable = matchedAll.filter(e => profitFilter.value === 'all' || calcProfit(e, isCurFocus) > 0).length;
+    const ifSwitchFocus = matchedAll.filter(e => (!onlyCraftable.value || isCraftOk(e)) && calcProfit(e, true) > 0).length;
+    const ifSwitchFocusNoCraftFilter = matchedAll.filter(e => calcProfit(e, true) > 0).length;
+    const blockers = [];
+    if (onlyCraftable.value && ifDisableCraftable > 0) blockers.push(`僅看現貨可造 (放寬後可得 ${ifDisableCraftable} 件)`);
+    if (!isCurFocus && ifSwitchFocus > 0) blockers.push(`無專注模式 (切換「下專注」可得 ${ifSwitchFocus} 件)`);
+    if (profitFilter.value !== 'all' && matchedAll.length > 0 && ifDisableCraftable === 0 && (!isCurFocus ? ifSwitchFocus === 0 : true)) {
+      blockers.push(`僅看可賺 (目前無專注皆虧損或無收單；若含虧損共有 ${matchedAll.length} 件)`);
+    }
+    return {
+      query: searchQuery.value.trim(),
+      totalMatchingSearch: matchedAll.length,
+      ifDisableCraftable,
+      ifSwitchFocus,
+      ifSwitchFocusNoCraftFilter,
+      blockers,
+    };
+  });
+
+  const rescueClearSearch = () => {
+    searchQuery.value = '';
+  };
+
+  const rescueDisableCraftable = () => {
+    onlyCraftable.value = false;
+  };
+
+  const rescueSwitchFocus = () => {
+    costMode.value = 'focus';
+  };
+
+  const rescueShowAllRadar = () => {
+    onlyCraftable.value = false;
+    profitFilter.value = 'all';
+    isVolumeOnly.value = false;
+    onlyDailyBonus.value = false;
+    activeStageFilter.value = 0;
+  };
 
   const totalPages = computed(() => Math.ceil(filteredEquipments.value.length / pageSize.value) || 1);
 
@@ -961,6 +1031,8 @@ export function useRadar(state, specs) {
     materialsFreshCount,
     materialsRefiningFreshCount,
     materialsMissingCaerleonCount,
+    materialsMissingRefiningCount,
+    materialsMissingQuoteCount,
     materialsStaleCount,
     materialsExpiredCount,
     refreshMaterials,
@@ -994,6 +1066,7 @@ export function useRadar(state, specs) {
     getItemPrice,
     isItemPriceFromHistory,
     getWeeklyAvgProfit,
+    getSafeBatchInfo,
     getSafeBatchQty,
     getBatchProfit,
     getItemJournalSubsidy,
@@ -1008,6 +1081,11 @@ export function useRadar(state, specs) {
     countProfitableFocusOnly,
     countProfitableCraftable,
     activeRadarFilterTags,
+    radarEmptyDiagnostics,
+    rescueClearSearch,
+    rescueDisableCraftable,
+    rescueSwitchFocus,
+    rescueShowAllRadar,
     maxProfitItem,
     maxPotentialItem,
     filteredEquipments,

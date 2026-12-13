@@ -1,5 +1,5 @@
 // 皇家城市製造分頁狀態、選品排序與量化指標
-import { getRoyalItemCost } from './utils.js?v=20261213b';
+import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261214a';
 
 export function useRoyal(state, radar) {
   const { computed } = window.Vue;
@@ -59,20 +59,22 @@ export function useRoyal(state, radar) {
     return equipments.value.filter(e => (e.royal_craftable_qty !== undefined ? e.royal_craftable_qty >= 1 : e.royal_is_depth_sufficient !== false)).length;
   });
 
-  const getRoyalSafeBatchQty = (item) => {
-    if (!item) return 0;
-    if (item.royal_craftable_qty !== undefined && item.royal_craftable_qty !== null && Number(item.royal_craftable_qty) <= 0) {
-      return 0;
+  const getRoyalSafeBatchInfo = (item) => {
+    if (!item) {
+      return { qty: 0, baseQty: 0, capitalCap: 0, craftableCap: 0, limitReason: '', formulaText: '' };
     }
-    if (item.royal_safe_batch_qty !== undefined && item.royal_safe_batch_qty !== null) {
-      return Number(item.royal_safe_batch_qty);
-    }
-    const base = getSafeBatchQty(item);
-    if (item.royal_craftable_qty > 0) {
-      return Math.min(base, Math.floor(item.royal_craftable_qty));
-    }
-    return base;
+    return computeSafeBatchBreakdown({
+      dailyVol: item.daily_avg_vol || 0,
+      unitCost: getRoyalItemCost(item, costMode.value === 'focus'),
+      unitProfit: getRoyalItemProfit(item),
+      craftableQty: item.royal_craftable_qty,
+      bubbleRisk: item.bubble_risk || 'stable',
+      safeBatchPct: state.safeBatchPct.value || 0.15,
+      safeBatchCap: state.safeBatchCap.value,
+    });
   };
+
+  const getRoyalSafeBatchQty = (item) => getRoyalSafeBatchInfo(item).qty;
 
   const getRoyalItemProfit = (item) => {
     const p = getItemPrice(item);
@@ -237,6 +239,7 @@ export function useRoyal(state, radar) {
   const activeRoyalFilterTags = computed(() => {
     const tags = [];
     tags.push(royalOnlyCraftable.value ? '僅看產地現貨可造' : '含產地缺料裝備');
+    tags.push(state.royalProfitFilter.value === 'all' ? '含虧損・無單品項' : '僅看可賺');
     tags.push(costMode.value === 'focus' ? '下專注' : '無專注');
     if (selectedRoyalCity.value !== 'all') tags.push(`城市:${selectedRoyalCity.value}`);
     if (royalSelectedWorkshops.value && royalSelectedWorkshops.value.length > 0) {
@@ -341,7 +344,9 @@ export function useRoyal(state, radar) {
       list = list.filter(e => e.tier === royalSelectedTier.value || ('T' + e.tier) === royalSelectedTier.value);
     }
 
-    list = list.filter(e => getRoyalItemProfit(e) > 0);
+    if (state.royalProfitFilter.value !== 'all') {
+      list = list.filter(e => getRoyalItemProfit(e) > 0);
+    }
 
     const q = royalSearchQuery.value.trim().toLowerCase();
     if (q) {
@@ -357,6 +362,12 @@ export function useRoyal(state, radar) {
       const aStock = (a.royal_craftable_qty === undefined || a.royal_craftable_qty === null || a.royal_craftable_qty > 0) ? 1 : 0;
       const bStock = (b.royal_craftable_qty === undefined || b.royal_craftable_qty === null || b.royal_craftable_qty > 0) ? 1 : 0;
       if (aStock !== bStock) return bStock - aStock;
+
+      if (royalSortBy.value === 'royal_potential_desc' || royalSortBy.value === 'royal_safe_batch_desc') {
+        const aHasVol = (a.daily_avg_vol || 0) > 0 ? 1 : 0;
+        const bHasVol = (b.daily_avg_vol || 0) > 0 ? 1 : 0;
+        if (aHasVol !== bHasVol) return bHasVol - aHasVol;
+      }
 
       if (royalSortBy.value === 'royal_safe_batch_desc') {
         return getRoyalBatchProfit(b) - getRoyalBatchProfit(a);
@@ -395,6 +406,52 @@ export function useRoyal(state, radar) {
     }
   };
 
+  const royalEmptyDiagnostics = computed(() => {
+    const q = royalSearchQuery.value.trim().toLowerCase();
+    const matchedAll = q
+      ? equipments.value.filter(e =>
+          e.name.toLowerCase().includes(q) ||
+          e.subcat.toLowerCase().includes(q) ||
+          (e.royal_city_zh && e.royal_city_zh.toLowerCase().includes(q)) ||
+          e.tier.includes(q)
+        )
+      : equipments.value;
+    const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
+    const calcProfit = (e, isFocus) => {
+      const p = getItemPrice(e);
+      if (p <= 0) return -1;
+      const cost = getRoyalItemCost(e, isFocus);
+      if (cost <= 0) return -1;
+      return Math.round(p * feeFactor - cost + getItemJournalSubsidy(e));
+    };
+    const isCraftOk = (e) => (e.royal_craftable_qty !== undefined ? e.royal_craftable_qty >= 1 : e.royal_is_depth_sufficient !== false);
+    const isCurFocus = costMode.value === 'focus';
+    const ifDisableCraftable = matchedAll.filter(e => state.royalProfitFilter.value === 'all' || calcProfit(e, isCurFocus) > 0).length;
+    const ifSwitchFocus = matchedAll.filter(e => (!royalOnlyCraftable.value || isCraftOk(e)) && calcProfit(e, true) > 0).length;
+    const blockers = [];
+    if (royalOnlyCraftable.value && ifDisableCraftable > 0) blockers.push(`僅看現貨可造 (放寬後可得 ${ifDisableCraftable} 件)`);
+    if (!isCurFocus && ifSwitchFocus > 0) blockers.push(`無專注模式 (切換「下專注」可得 ${ifSwitchFocus} 件)`);
+    if (state.royalProfitFilter.value !== 'all' && matchedAll.length > 0 && ifDisableCraftable === 0) {
+      blockers.push(`僅看可賺 (若含虧損共有 ${matchedAll.length} 件)`);
+    }
+    return {
+      query: royalSearchQuery.value.trim(),
+      totalMatchingSearch: matchedAll.length,
+      ifDisableCraftable,
+      ifSwitchFocus,
+      blockers,
+    };
+  });
+
+  const rescueRoyalClearSearch = () => { royalSearchQuery.value = ''; };
+  const rescueRoyalDisableCraftable = () => { royalOnlyCraftable.value = false; };
+  const rescueRoyalSwitchFocus = () => { costMode.value = 'focus'; };
+  const rescueRoyalShowAll = () => {
+    royalOnlyCraftable.value = false;
+    state.royalProfitFilter.value = 'all';
+    selectedRoyalCity.value = 'all';
+  };
+
   return {
     toggleRoyalWorkshop,
     resetRoyalWorkshops,
@@ -404,6 +461,7 @@ export function useRoyal(state, radar) {
     resetRoyalEnchants,
     countRoyalCraftableItems,
     countRoyalProfitableCraftable,
+    getRoyalSafeBatchInfo,
     getRoyalSafeBatchQty,
     getRoyalItemCost,
     getRoyalItemProfit,
@@ -428,6 +486,11 @@ export function useRoyal(state, radar) {
     royalAvgCostSavingPct,
     maxRoyalPotentialItem,
     filteredRoyalEquipments,
+    royalEmptyDiagnostics,
+    rescueRoyalClearSearch,
+    rescueRoyalDisableCraftable,
+    rescueRoyalSwitchFocus,
+    rescueRoyalShowAll,
     royalTotalPages,
     pagedRoyalEquipments,
     goToRoyalPage,

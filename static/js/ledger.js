@@ -1,6 +1,6 @@
 // 記帳本業務邏輯
-import { apiGetLedger, apiAddLedger, apiDeleteLedger, apiRestoreLedger } from './api.js?v=20261213b';
-import { safeParseLocalStorage } from './utils.js?v=20261213b';
+import { apiGetLedger, apiAddLedger, apiDeleteLedger, apiRestoreLedger } from './api.js?v=20261214a';
+import { safeParseLocalStorage } from './utils.js?v=20261214a';
 
 export function useLedger(state) {
   const { computed, watch } = window.Vue;
