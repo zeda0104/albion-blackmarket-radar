@@ -195,7 +195,7 @@ class MarketScanner:
         daily_vol: float,
         unit_cost: int = 0,
         unit_profit: int = 0,
-        craftable_qty: int = 0,
+        craftable_qty: Optional[int] = None,
         bubble_risk: str = "stable",
     ) -> int:
         return _pe_calculate_safe_batch(
@@ -399,10 +399,12 @@ class MarketScanner:
                 eq["raw_cost"] = mat_res["raw_cost"]
                 eq["craftable_qty"] = mat_res["craftable_qty"]
                 eq["is_depth_sufficient"] = mat_res["is_depth_sufficient"]
+                eq["missing_materials"] = mat_res["missing_materials"]
                 eq["royal_raw_cost"] = mat_res["royal_raw_cost"]
                 eq["royal_mats_breakdown"] = mat_res["royal_mats_breakdown"]
                 eq["royal_craftable_qty"] = mat_res["royal_craftable_qty"]
                 eq["royal_is_depth_sufficient"] = mat_res["royal_is_depth_sufficient"]
+                eq["royal_missing_materials"] = mat_res["royal_missing_materials"]
 
                 re_info = eq.get("rune_enchant")
                 if isinstance(re_info, dict) and re_info.get("applicable") and tier.endswith(".1"):

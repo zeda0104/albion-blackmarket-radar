@@ -10,6 +10,7 @@ export function useLedger(state) {
     sellMode,
     ledgerRecords,
     ledgerSummary,
+    ledgerFormError,
     currentTab,
   } = state;
 
@@ -130,9 +131,26 @@ export function useLedger(state) {
   };
 
   const submitLedger = async () => {
+    ledgerFormError.value = '';
+    const trimmedName = String(newRecord.value.name || '').trim();
+    const qtyVal = Number(newRecord.value.qty);
+    const priceVal = Number(newRecord.value.price);
+    if (!trimmedName) {
+      ledgerFormError.value = '請輸入物品／材料名稱後再儲存！';
+      return;
+    }
+    if (!qtyVal || qtyVal < 1) {
+      ledgerFormError.value = '數量必須大於等於 1。';
+      return;
+    }
+    if (!priceVal || priceVal <= 0) {
+      ledgerFormError.value = '單價必須大於 0 銀幣。';
+      return;
+    }
     try {
       const payload = {
         ...newRecord.value,
+        name: trimmedName,
         mode: newRecord.value.type === '收入'
           ? (newRecord.value.sell_mode === 'order' ? '掛單賣出' : (newRecord.value.sell_mode === 'instant' ? '直接賣出' : '免稅'))
           : '-',
@@ -146,7 +164,7 @@ export function useLedger(state) {
         newRecord.value.fee = 0;
       }
     } catch (e) {
-      alert('新增失敗: ' + e.message);
+      ledgerFormError.value = '新增失敗: ' + e.message;
     }
   };
 

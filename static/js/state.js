@@ -13,6 +13,7 @@ export function createCoreState() {
   const { ref, watch } = window.Vue;
 
   const currentTab = ref('radar');
+  const isLoadingRadar = ref(true);
   const isScanning = ref(false);
   const scanProgressMsg = ref('');
   const lastScanTime = ref(null);
@@ -52,10 +53,11 @@ export function createCoreState() {
 
   const searchQuery = ref('');
   const profitFilter = ref('profitable');
-  const validSortBys = ['potential_desc', 'profit_desc', 'roi_desc'];
+  const validSortBys = ['batch_profit_desc', 'potential_desc', 'profit_desc', 'roi_desc', 'focus_efficiency_desc'];
   const savedSortBy = localStorage.getItem('albion_sort_by');
-  const sortBy = ref(validSortBys.includes(savedSortBy) ? savedSortBy : 'potential_desc');
+  const sortBy = ref(validSortBys.includes(savedSortBy) ? savedSortBy : 'batch_profit_desc');
   const isVolumeOnly = ref(false);
+  const tableDensity = ref(localStorage.getItem('albion_table_density') || 'compact');
 
   const sellMode = ref('order');
   const instantTaxPct = ref(parseFloat(localStorage.getItem('albion_instant_tax_pct') || '4.0'));
@@ -107,10 +109,13 @@ export function createCoreState() {
   const masterySpecs = ref(JSON.parse(localStorage.getItem('albion_mastery_specs') || '{}'));
   const specsWorkshop = ref('all');
   const specsSearchQuery = ref('');
+  const expandedSpecGroups = ref([]);
+  const onlyNotMaxSpecs = ref(false);
 
   const expandedIds = ref([]);
   const currentPage = ref(1);
-  const pageSize = ref(40);
+  const pageSize = ref(parseInt(localStorage.getItem('albion_page_size') || '40'));
+  const radarPageInput = ref(1);
 
   const dailyBonus1 = ref(JSON.parse(localStorage.getItem('albion_daily_bonus1') || '{"enabled": false, "cat": "all", "rate": 10}'));
   const dailyBonus2 = ref(JSON.parse(localStorage.getItem('albion_daily_bonus2') || '{"enabled": false, "cat": "all", "rate": 20}'));
@@ -130,6 +135,10 @@ export function createCoreState() {
   const onlyCraftable = ref(true);
 
   const showSettingsModal = ref(false);
+  const showGlossaryModal = ref(false);
+  const activeGlossaryKey = ref(null);
+  const showBackupModal = ref(false);
+  const ledgerFormError = ref('');
   const settingsForm = ref({
     server: 'east',
     rrrNoFocusPct: 15.2,
@@ -150,9 +159,9 @@ export function createCoreState() {
   });
 
   const selectedRoyalCity = ref('all');
-  const validRoyalSortBys = ['royal_potential_desc', 'royal_profit_desc', 'royal_roi_desc', 'royal_batch_profit_desc'];
+  const validRoyalSortBys = ['royal_safe_batch_desc', 'royal_batch_profit_desc', 'royal_potential_desc', 'royal_profit_desc', 'royal_roi_desc', 'royal_focus_eff_desc'];
   const savedRoyalSortBy = localStorage.getItem('albion_royal_sort_by');
-  const royalSortBy = ref(validRoyalSortBys.includes(savedRoyalSortBy) ? savedRoyalSortBy : 'royal_potential_desc');
+  const royalSortBy = ref(validRoyalSortBys.includes(savedRoyalSortBy) ? savedRoyalSortBy : 'royal_safe_batch_desc');
   const royalProfitFilter = ref('profitable');
   const royalSearchQuery = ref('');
   const royalSelectedTier = ref('all');
@@ -165,7 +174,8 @@ export function createCoreState() {
   const royalSelectedEnchants = ref([]);
   const royalOnlyCraftable = ref(true);
   const royalCurrentPage = ref(1);
-  const royalPageSize = ref(40);
+  const royalPageSize = ref(parseInt(localStorage.getItem('albion_royal_page_size') || '40'));
+  const royalPageInput = ref(1);
 
   const copyTextWithFeedback = (text, label = '已複製') => {
     if (!text && text !== 0) return;
@@ -206,9 +216,37 @@ export function createCoreState() {
   watch(stationFeeRate, (val) => localStorage.setItem('albion_station_fee_rate', val.toString()));
   watch(batchList, (val) => localStorage.setItem('albion_batch_list', JSON.stringify(val)), { deep: true });
   watch(royalSortBy, (val) => localStorage.setItem('albion_royal_sort_by', val));
+  watch(tableDensity, (val) => localStorage.setItem('albion_table_density', val));
+  watch(pageSize, (val) => {
+    localStorage.setItem('albion_page_size', String(val || 40));
+    currentPage.value = 1;
+    radarPageInput.value = 1;
+  });
+  watch(royalPageSize, (val) => {
+    localStorage.setItem('albion_royal_page_size', String(val || 40));
+    royalCurrentPage.value = 1;
+    royalPageInput.value = 1;
+  });
+  watch(
+    [onlyCraftable, isVolumeOnly, selectedWorkshops, selectedMajorTiers, selectedEnchants, selectedTier, searchQuery, sortBy, costMode, sellMode, qualityBenchmark, onlyDailyBonus],
+    () => {
+      currentPage.value = 1;
+      radarPageInput.value = 1;
+    },
+    { deep: true }
+  );
+  watch(
+    [royalOnlyCraftable, selectedRoyalCity, royalSelectedWorkshops, royalSelectedMajorTiers, royalSelectedEnchants, royalSelectedTier, royalSearchQuery, royalSortBy, costMode, sellMode, qualityBenchmark],
+    () => {
+      royalCurrentPage.value = 1;
+      royalPageInput.value = 1;
+    },
+    { deep: true }
+  );
 
   return {
     currentTab,
+    isLoadingRadar,
     isScanning,
     scanProgressMsg,
     lastScanTime,
@@ -236,6 +274,7 @@ export function createCoreState() {
     profitFilter,
     sortBy,
     isVolumeOnly,
+    tableDensity,
     sellMode,
     instantTaxPct,
     orderFeePct,
@@ -261,9 +300,12 @@ export function createCoreState() {
     masterySpecs,
     specsWorkshop,
     specsSearchQuery,
+    expandedSpecGroups,
+    onlyNotMaxSpecs,
     expandedIds,
     currentPage,
     pageSize,
+    radarPageInput,
     dailyBonus1,
     dailyBonus2,
     onlyDailyBonus,
@@ -279,6 +321,10 @@ export function createCoreState() {
     selectedDepthMat,
     onlyCraftable,
     showSettingsModal,
+    showGlossaryModal,
+    activeGlossaryKey,
+    showBackupModal,
+    ledgerFormError,
     settingsForm,
     newRecord,
     selectedRoyalCity,
@@ -295,6 +341,7 @@ export function createCoreState() {
     royalOnlyCraftable,
     royalCurrentPage,
     royalPageSize,
+    royalPageInput,
     copyTextWithFeedback,
   };
 }

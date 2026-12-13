@@ -1,11 +1,10 @@
 // 純工具函式與業務常數（無狀態、無外部依賴）
 
 export const workshopOptions = [
-  { label: '全部', value: 'all' },
   { label: '🏹 獵人小屋', value: '獵人小屋' },
   { label: '🔮 法師之塔', value: '法師之塔' },
-  { label: '⚔️ 鐵匠鋪', value: '戰士鐵匠鋪' },
-  { label: '🎒 工匠/配件', value: '工匠' },
+  { label: '⚔️ 戰士鐵匠鋪', value: '戰士鐵匠鋪' },
+  { label: '🎒 冒險者配件', value: '工匠' },
 ];
 
 export const tierOptions = [
@@ -26,12 +25,13 @@ export const allTiers = [
 
 export const royalCityOptions = [
   { id: 'all', name: '全部城市', icon: '🌐', color: 'gray' },
-  { id: 'Fort Sterling', name: '白城 Fort Sterling', icon: '🏰', subcats: '鎚 / 長矛 / 神聖杖 / 板頭 / 布袍', color: 'sky' },
-  { id: 'Lymhurst', name: '綠城 Lymhurst', icon: '🌲', subcats: '弓箭 / 劍 / 祕術杖 / 皮兜帽 / 皮鞋', color: 'emerald' },
-  { id: 'Bridgewatch', name: '黃城 Bridgewatch', icon: '🏜️', subcats: '十字弓 / 匕首 / 詛咒杖 / 板護甲 / 布便鞋', color: 'amber' },
-  { id: 'Martlock', name: '藍城 Martlock', icon: '🛡️', subcats: '斧 / 鐵頭棍 / 寒冰杖 / 板長靴 / 副手', color: 'blue' },
-  { id: 'Thetford', name: '紫城 Thetford', icon: '🔮', subcats: '錘矛 / 自然杖 / 火焰杖 / 皮外套 / 布風帽', color: 'purple' },
-  { id: 'Caerleon', name: '紅城 Caerleon', icon: '👑', subcats: '戰拳 / 配件背包披風', color: 'red' },
+  { id: 'Fort Sterling', name: '白城 Fort Sterling', icon: '🏰', subcats: '鎚 / 長矛 / 神聖杖 / 板頭 / 布袍 (+15%)', color: 'sky' },
+  { id: 'Lymhurst', name: '綠城 Lymhurst', icon: '🌲', subcats: '弓箭 / 劍 / 祕術杖 / 皮兜帽 / 皮鞋 (+15%)', color: 'emerald' },
+  { id: 'Bridgewatch', name: '黃城 Bridgewatch', icon: '🏜️', subcats: '十字弓 / 匕首 / 詛咒杖 / 板護甲 / 布便鞋 (+15%)', color: 'amber' },
+  { id: 'Martlock', name: '藍城 Martlock', icon: '🛡️', subcats: '斧 / 鐵頭棍 / 寒冰杖 / 板長靴 / 副手 (+15%)', color: 'blue' },
+  { id: 'Thetford', name: '紫城 Thetford', icon: '🔮', subcats: '錘矛 / 自然杖 / 火焰杖 / 皮外套 / 布風帽 (+15%)', color: 'purple' },
+  { id: 'Brecilien', name: '迷霧城 Brecilien', icon: '🌫️', subcats: '背包 / 披風 (+15%)', color: 'teal' },
+  { id: 'Caerleon', name: '紅城 Caerleon', icon: '👑', subcats: '戰拳 (無皇家加成 / 紅城基準對照)', color: 'red' },
 ];
 
 export const MAT_NAME_MAP = {
@@ -86,8 +86,160 @@ export const formatNumber = (num) => {
 
 export const formatTime = (ts) => {
   if (!ts) return '';
-  return new Date(ts * 1000).toLocaleTimeString();
+  return formatTaipeiDateTime(ts);
 };
+
+export const formatTaipeiDateTime = (tsOrIso) => {
+  if (!tsOrIso || String(tsOrIso).startsWith('0001')) return '';
+  try {
+    let dt;
+    if (typeof tsOrIso === 'number') {
+      dt = new Date(tsOrIso > 1e12 ? tsOrIso : tsOrIso * 1000);
+    } else {
+      let normalized = String(tsOrIso).trim().replace(' ', 'T');
+      if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized)) {
+        normalized += 'Z';
+      }
+      dt = new Date(normalized);
+    }
+    if (isNaN(dt.getTime())) return '';
+    const fmt = new Intl.DateTimeFormat('zh-TW', {
+      timeZone: 'Asia/Taipei',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    return `${fmt.format(dt)}（台北）`;
+  } catch (e) {
+    return '';
+  }
+};
+
+export const formatSilverShort = (num) => {
+  const n = Number(num) || 0;
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (abs >= 1e8) return `${sign}${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e4) return `${sign}${Math.round(abs / 1e3).toLocaleString()}K`;
+  return formatNumber(n);
+};
+
+export const getMaterialSpreadStatus = (m) => {
+  if (!m) {
+    return { code: 'no_caerleon', label: '紅城無資料', detail: '缺紅城報價', badgeClass: 'bg-slate-800 text-slate-400 border border-slate-600/60' };
+  }
+  const hasCaerleon = (m.caerleon_price || 0) > 0 && (m.sell_min || m.caerleon_price || 0) > 0;
+  if (!hasCaerleon) {
+    return { code: 'no_caerleon', label: '紅城無資料', detail: '缺紅城賣單報價', badgeClass: 'bg-slate-800 text-slate-400 border border-slate-600/60' };
+  }
+  const diff = Number(m.price_diff || 0);
+  const pct = Number(m.price_diff_pct || 0);
+  if (diff < 0) {
+    return {
+      code: 'origin_expensive',
+      label: '產地較貴，不建議搬',
+      detail: `產地貴 ${formatNumber(Math.abs(diff))} 銀`,
+      badgeClass: 'bg-rose-950/80 text-rose-300 border border-rose-700/60',
+    };
+  }
+  if (pct < 5) {
+    return {
+      code: 'small_spread',
+      label: '價差小 (<5%)',
+      detail: diff > 0 ? `產地僅省 ${formatNumber(diff)} 銀 (${pct}%)` : '兩地持平',
+      badgeClass: 'bg-amber-950/60 text-amber-300 border border-amber-700/50',
+    };
+  }
+  return {
+    code: 'haul',
+    label: '建議搬運',
+    detail: `產地省 ${formatNumber(diff)} 銀 (-${pct}%)`,
+    badgeClass: 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60',
+  };
+};
+
+export const GLOSSARY_ITEMS = [
+  {
+    key: 'craftable_depth',
+    title: '現貨可造 / 缺料 / 深度不足',
+    category: '供給深度',
+    summary: '依據最新材料賣單庫存，反推不缺貨條件下最多能一次買齊的材料件數。',
+    detail: '若配方任一材料在該城市無賣單報價或現貨不足 1 件所需數量，會判定為「缺料 (0 件)」，安全批量自動歸 0 並沉底排序，避免買到一半缺貨卡單。',
+  },
+  {
+    key: 'safe_batch',
+    title: '安全批量 (Safe Batch)',
+    category: '風控量化',
+    summary: '結合「7 天黑市日均銷量、150 萬單批資金上限、盤口現貨上限與泡沫風險折半」的建議單次製造量。',
+    detail: '避免一次製造過多壓單卡死資金；缺料 (0 件) 時強制回傳 0。出現「⚠️ 暴漲」泡沫時會自動減半保守控量。',
+  },
+  {
+    key: 'realizable_vs_daily',
+    title: '安全批量可實現利潤 vs 理論每日極限',
+    category: '利潤指標',
+    summary: '「安全批量利潤」是按建議批量實際能落袋的穩健利潤；「理論每日極限」假設吃滿整日黑市 100% 交易量。',
+    detail: '實戰中還有其他玩家競爭出貨，建議以「安全批量可實現利潤（單批 / 2批日穩健）」作為首要選品與排序依據，「理論每日極限」僅供上限參考。',
+  },
+  {
+    key: 'effective_tax',
+    title: '實效手續費 (市場稅 + 掛單費)',
+    category: '交易成本',
+    summary: '直接砸單出貨僅扣市場交易稅 (預設 Premium 4.0%)；掛單出貨需另加設定費 2.5% (合計 6.5%)。',
+    detail: '黑市收購單高於掛單底價時可部分砸單吃現價；掛單模式則透過向下相容與 7 天成交均價確保穩健掛出。',
+  },
+  {
+    key: 'rrr',
+    title: '資源返還率 (RRR)',
+    category: '製造成本',
+    summary: '工坊製造時直接返還的材料比例，真實淨耗材 = 1 - RRR。',
+    detail: '紅城無專注預設 15.2%、下專注 47.9%；五大皇家加成城 & 迷霧城 Brecilien（背包/披風）無專注 24.8%、下專注 47.9%。皇家分頁亦包含紅城作為基準對照。',
+  },
+  {
+    key: 'silver_per_focus',
+    title: '專注效率 (銀 / 專注點)',
+    category: '專注決策',
+    summary: '計算公式：(下專注單件淨利 - 無專注單件淨利) ÷ 單件實耗專注點數 (FCE)。',
+    detail: '每日專注僅恢復 10,000 點，務必優先將專注燃燒在「銀/點」最高的裝備上；若銀/點過低，無專注直接量大製造反而更划算。',
+  },
+  {
+    key: 'journal_subsidy',
+    title: '日誌折現 (工人產出 / 直售)',
+    category: '副產品補貼',
+    summary: '製造獲得的武器/防具名譽自動填滿空工匠日誌，依「滿日誌 - 空日誌」市場淨差額換算每件裝備折抵額。',
+    detail: '若採「.0 用符石附魔轉 .1」，由於只有製造 .0 階段產生製造名譽，日誌收益依 Flat (.0) 基礎名譽計算，不重複灌水。',
+  },
+  {
+    key: 'qb_quality',
+    title: 'QB 品質加權與 Q1~Q5 向下相容',
+    category: '品質定價',
+    summary: '依據內外圈專精與海怪沙拉 (+200 QB) 算出實際做出 Q1~Q5 的機率分布。',
+    detail: '黑市買單可「以高品質滿足低品質需求」（例如 Q3 傑出價若低於 Q2 優良，實際可視為至少賣到 Q2 買單價），稱為向下相容保底 (eff_price)。',
+  },
+  {
+    key: 'iv_station_fee',
+    title: '物品價值 (IV) 與工坊店稅',
+    category: '製造雜支',
+    summary: '每 100 點營養值銀幣費 = 玩家設定店稅；單件工坊手續費 = 總原料 IV × 0.1125 × (店稅 ÷ 100)。',
+    detail: '高階 (.2 / .3) 裝備 IV 指數倍增，紅城地皮店稅對邊際毛利影響極大，可在控制列隨時調整目前工坊費率。',
+  },
+  {
+    key: 'digestion_days',
+    title: '消化天數 (保守出貨週期)',
+    category: '流動性風控',
+    summary: '依據批量清單件數 ÷ (黑市日均銷量 × 40% 保守市佔率) 估算安全賣完所需天數。',
+    detail: '1~2 天內可消化屬高周轉黃金品項；超過 5 天代表單批產能相對市場需求過大，建議拆分多款裝備分散風險。',
+  },
+  {
+    key: 'order_vs_instant',
+    title: '掛單出貨 vs 即時砸單',
+    category: '出貨策略',
+    summary: '「即時砸單」立即吃黑市最高買單換現金 (扣 4% 稅)；「掛單出貨」依合理穩健價上架等待黑市演算法掃貨 (扣 6.5% 稅費)。',
+    detail: '若即時買單出現「⚠️ 暴漲」泡沫，代表頂部買單極薄，推薦只用 1~2 件砸單吃現價，其餘掛單以防價格雪崩虧損。',
+  },
+];
 
 export const getPriceAgeBadgeClass = (level) => {
   if (level === 'fresh') return 'bg-emerald-950 text-emerald-300 border border-emerald-800';
@@ -115,6 +267,7 @@ export const getCityBadgeClass = (cityId) => {
   if (cityId === 'Bridgewatch') return 'bg-amber-950 text-amber-300 border-amber-700/60';
   if (cityId === 'Martlock') return 'bg-blue-950 text-blue-300 border-blue-700/60';
   if (cityId === 'Thetford') return 'bg-purple-950 text-purple-300 border-purple-700/60';
+  if (cityId === 'Brecilien') return 'bg-teal-950 text-teal-300 border-teal-700/60';
   return 'bg-red-950 text-red-300 border-red-700/60';
 };
 

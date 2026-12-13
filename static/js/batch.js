@@ -286,7 +286,11 @@ export function useBatch(state, specs, radar, ledger) {
   };
 
   const addToBatch = (item, qty = null) => {
-    const addQty = (qty !== null && qty !== undefined) ? qty : (item.safe_batch_qty || 5);
+    const addQty = (qty !== null && qty !== undefined) ? qty : (item.safe_batch_qty || 0);
+    if (addQty <= 0) {
+      copyTextWithFeedback('此裝備目前材料現貨缺料 (0 件)，無法加入安全批量', '現貨缺料');
+      return;
+    }
     const craftCity = 'Caerleon';
     const existing = batchList.value.find(b => b.api_id === item.api_id && (b.craft_city === craftCity || !b.craft_city));
     if (existing) {
@@ -314,7 +318,12 @@ export function useBatch(state, specs, radar, ledger) {
   };
 
   const addToBatchFromRoyal = (item, qty = null) => {
-    const addQty = (qty !== null && qty !== undefined) ? qty : (item.safe_batch_qty || 5);
+    const fallbackSafe = item.royal_safe_batch_qty !== undefined ? item.royal_safe_batch_qty : (item.safe_batch_qty || 0);
+    const addQty = (qty !== null && qty !== undefined) ? qty : fallbackSafe;
+    if (addQty <= 0) {
+      copyTextWithFeedback('產地目前材料現貨缺料 (0 件)，無法加入安全批量', '現貨缺料');
+      return;
+    }
     const craftCity = item.royal_city || 'Thetford';
     const craftCityZh = item.royal_city_zh || '皇家產地城';
     const craftCityIcon = item.royal_city_icon || '🏰';

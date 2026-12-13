@@ -4,9 +4,13 @@ import {
   tierOptions,
   allTiers,
   royalCityOptions,
+  GLOSSARY_ITEMS,
   formatMaterialAge,
   formatNumber,
+  formatSilverShort,
   formatTime,
+  formatTaipeiDateTime,
+  getMaterialSpreadStatus,
   getPriceAgeBadgeClass,
   getBubbleBadgeClass,
   getLiquidityBadgeClass,
@@ -21,7 +25,7 @@ import { useRoyal } from './royal.js';
 import { useBatch } from './batch.js';
 import { useMammoth } from './mammoth.js';
 
-const { createApp, onMounted } = window.Vue;
+const { createApp, onMounted, onUnmounted } = window.Vue;
 
 createApp({
   setup() {
@@ -38,7 +42,17 @@ createApp({
     const batch = useBatch(state, specs, radar, ledger);
     const mammoth = useMammoth(state);
 
+    const handleGlobalKeydown = (e) => {
+      if (e.key === 'Escape') {
+        if (state.showGlossaryModal.value) state.showGlossaryModal.value = false;
+        else if (state.showBackupModal.value) state.showBackupModal.value = false;
+        else if (state.showSettingsModal.value) state.showSettingsModal.value = false;
+        else if (state.showDepthModal.value) state.showDepthModal.value = false;
+      }
+    };
+
     onMounted(async () => {
+      window.addEventListener('keydown', handleGlobalKeydown);
       await specs.loadSpecsData();
       await radar.loadRadarData();
       await ledger.loadLedgerData();
@@ -48,15 +62,23 @@ createApp({
       }
     });
 
+    onUnmounted(() => {
+      window.removeEventListener('keydown', handleGlobalKeydown);
+    });
+
     return {
       // 靜態選項與純格式化函式
       workshopOptions,
       tierOptions,
       allTiers,
       royalCityOptions,
+      GLOSSARY_ITEMS,
       formatMaterialAge,
       formatNumber,
+      formatSilverShort,
       formatTime,
+      formatTaipeiDateTime,
+      getMaterialSpreadStatus,
       getPriceAgeBadgeClass,
       getBubbleBadgeClass,
       getLiquidityBadgeClass,

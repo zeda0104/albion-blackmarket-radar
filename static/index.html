@@ -36,39 +36,51 @@
     
     <!-- 頂部導航列 -->
     <header class="bg-albion-panel border-b border-albion-border sticky top-0 z-50">
-      <div class="max-w-[1680px] w-full mx-auto px-4 h-14 flex items-center justify-between">
+      <div class="max-w-[1680px] w-full mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
         
-        <div class="flex items-center space-x-3">
-          <span class="text-xl">⚔️</span>
-          <h1 class="text-base font-bold text-white">阿爾比恩 黑市製造利潤計算機</h1>
-          <span class="text-xs px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800/60 font-medium">
+        <div class="flex items-center space-x-2 sm:space-x-3 min-w-0">
+          <span class="text-lg sm:text-xl shrink-0">⚔️</span>
+          <h1 class="text-sm sm:text-base font-bold text-white truncate">阿爾比恩 黑市製造利潤計算機</h1>
+          <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800/60 font-medium whitespace-nowrap shrink-0">
             {{ serverNameText }}
           </span>
-          <span class="text-xs text-gray-400 hidden sm:inline">4.0 ~ 8.3 無神器</span>
+          <span class="text-xs text-gray-400 hidden lg:inline whitespace-nowrap shrink-0">4.0 ~ 8.3 無神器</span>
         </div>
 
-        <div class="flex items-center space-x-2">
+        <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+          <button @click="openGlossary()"
+                  class="px-2.5 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-sky-300 hover:text-white border border-albion-border text-xs font-medium whitespace-nowrap shrink-0 transition"
+                  title="查看常見量化術語、公式與名詞說明">
+            ❓ <span class="hidden sm:inline">術語</span>
+          </button>
+
+          <button @click="showBackupModal = true"
+                  class="px-2.5 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-amber-300 hover:text-white border border-albion-border text-xs font-medium whitespace-nowrap shrink-0 transition"
+                  title="統一備份與匯出中心 (JSON 全站設定 / Excel 記帳本 / 伺服器同步)">
+            💾 <span class="hidden sm:inline">備份</span>
+          </button>
+
           <button @click="triggerScan" 
                   :disabled="isScanning"
-                  class="flex items-center space-x-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded text-xs font-semibold transition">
+                  class="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded text-xs font-semibold whitespace-nowrap shrink-0 transition">
             <span v-if="isScanning" class="animate-spin inline-block">⏳</span>
             <span v-else>🔄</span>
-            <span>{{ isScanning ? '掃描中...' : '更新黑市行情' }}</span>
+            <span>{{ isScanning ? '掃描中...' : '更新行情' }}</span>
           </button>
 
           <button @click="showSettingsModal = true" 
-                  class="p-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-300 hover:text-white border border-albion-border text-xs">
-            ⚙️ 設定
+                  class="px-2.5 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-300 hover:text-white border border-albion-border text-xs whitespace-nowrap shrink-0 transition">
+            ⚙️ <span class="hidden sm:inline">設定</span>
           </button>
         </div>
 
       </div>
 
       <!-- 分頁標籤 -->
-      <div class="max-w-[1680px] w-full mx-auto px-4 flex space-x-2 border-t border-albion-border/40 text-xs overflow-x-auto">
+      <div class="max-w-[1680px] w-full mx-auto px-3 sm:px-4 flex space-x-2 border-t border-albion-border/40 text-xs overflow-x-auto">
         <button @click="currentTab = 'quest'"
                 :class="currentTab === 'quest' ? 'text-amber-400 border-amber-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0 bg-amber-950/20 rounded-t">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap bg-amber-950/20 rounded-t">
           <span>🦣 猛獁之路任務</span>
           <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800/60 font-mono font-bold">
             {{ mammothProgressPct }}%
@@ -77,9 +89,10 @@
 
         <button @click="currentTab = 'radar'"
                 :class="currentTab === 'radar' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
           <span>🎯 紅城製造利潤</span>
-          <span v-if="equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300">
+          <span v-if="isLoadingRadar" class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300">...</span>
+          <span v-else-if="equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300" title="目前篩選條件下可顯示件數">
             {{ filteredEquipments.length }}
           </span>
         </button>
@@ -87,16 +100,17 @@
         <!-- 🏰 皇家城市製造 TAB -->
         <button @click="currentTab = 'royal'"
                 :class="currentTab === 'royal' ? 'text-amber-400 border-amber-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0 bg-amber-950/20 rounded-t">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap bg-amber-950/20 rounded-t">
           <span>🏰 皇家城市製造</span>
-          <span v-if="equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-300 border border-amber-700/50 font-bold">
-            {{ profitableRoyalCount }}
+          <span v-if="isLoadingRadar" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-300">...</span>
+          <span v-else-if="equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-300 border border-amber-700/50 font-bold" title="目前篩選條件下可顯示件數">
+            {{ filteredRoyalEquipments.length }}
           </span>
         </button>
 
         <button @click="currentTab = 'batch'"
                 :class="currentTab === 'batch' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
           <span>📋 批量採購清單</span>
           <span v-if="batchList.length" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-600 text-white font-bold">
             {{ batchList.length }}
@@ -105,13 +119,13 @@
 
         <button @click="currentTab = 'materials'"
                 :class="currentTab === 'materials' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
           <span>📦 跨城材料行情</span>
         </button>
 
         <button @click="currentTab = 'ledger'"
                 :class="currentTab === 'ledger' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
           <span>📔 記帳本</span>
           <span v-if="ledgerRecords.length" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300">
             {{ ledgerRecords.length }}
@@ -120,7 +134,7 @@
 
         <button @click="currentTab = 'specs'"
                 :class="currentTab === 'specs' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-4 py-2 transition flex items-center space-x-1.5 shrink-0">
+                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
           <span>🎯 專精配置</span>
         </button>
       </div>
@@ -153,30 +167,47 @@
           </div>
         </div>
         
-        <!-- 數據摘要看板 -->
+        <!-- 數據摘要看板 (全庫概覽) -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
-            <div class="text-[11px] text-gray-400">總監控品項</div>
-            <div class="text-xl font-bold text-white mt-0.5">{{ equipments.length }} <span class="text-xs text-gray-500 font-normal">件 (4.0~8.3)</span></div>
-            <div class="text-[10px] text-gray-400 mt-0.5">實效手續費: <span class="text-amber-400 font-bold font-mono">{{ effectiveTaxPct.toFixed(1) }}%</span> (掛單制)</div>
+            <div class="text-[11px] text-gray-400 flex items-center justify-between">
+              <span>全庫監控品項</span>
+              <span class="text-[9px] px-1 rounded bg-gray-800 text-gray-300">未篩選總數</span>
+            </div>
+            <div class="text-xl font-bold text-white mt-0.5">
+              <span v-if="isLoadingRadar" class="text-sm text-indigo-300 animate-pulse">載入中...</span>
+              <template v-else>{{ equipments.length }} <span class="text-xs text-gray-500 font-normal">件 (4.0~8.3)</span></template>
+            </div>
+            <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1">
+              <span>實效手續費: <span class="text-amber-400 font-bold font-mono">{{ effectiveTaxPct.toFixed(1) }}%</span> ({{ sellMode === 'order' ? '掛單制' : '砸單制' }})</span>
+              <button @click.stop="openGlossary('effective_tax')" class="text-sky-400 hover:text-white font-bold" title="查看實效手續費說明">?</button>
+            </div>
           </div>
 
           <div class="bg-albion-panel border border-emerald-900/40 rounded-lg p-3">
-            <div class="text-[11px] text-emerald-400">無專注可賺 (15.2%返還)</div>
-            <div class="text-xl font-bold text-emerald-400 mt-0.5">{{ countProfitableNoFocus }} <span class="text-xs font-normal">件</span></div>
-            <div class="text-[10px] text-emerald-400/80 mt-0.5">{{ ((countProfitableNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 盈利覆蓋率</div>
+            <div class="text-[11px] text-emerald-400 flex items-center justify-between">
+              <span>全庫・無專注可賺 ({{ (settingsForm.rrrNoFocusPct || 15.2).toFixed(1) }}%)</span>
+            </div>
+            <div class="text-xl font-bold text-emerald-400 mt-0.5">
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <template v-else>{{ countProfitableNoFocus }} <span class="text-xs font-normal">件</span></template>
+            </div>
+            <div class="text-[10px] text-emerald-400/80 mt-0.5">{{ ((countProfitableNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 盈利覆蓋率 (不含現貨篩選)</div>
           </div>
 
           <div class="bg-albion-panel border border-sky-900/40 rounded-lg p-3">
-            <div class="text-[11px] text-sky-400">下專注可賺 (47.9%返還)</div>
-            <div class="text-xl font-bold text-sky-400 mt-0.5">{{ countProfitableFocus }} <span class="text-xs font-normal">件</span></div>
-            <div class="text-[10px] text-sky-400/80 mt-0.5">高階/附魔暴利首選</div>
+            <div class="text-[11px] text-sky-400">全庫・下專注可賺 ({{ (settingsForm.rrrFocusPct || 47.9).toFixed(1) }}%)</div>
+            <div class="text-xl font-bold text-sky-400 mt-0.5">
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <template v-else>{{ countProfitableFocus }} <span class="text-xs font-normal">件</span> <span class="text-[11px] text-sky-300/90 font-normal">(專注新增 +{{ countProfitableFocusOnly }})</span></template>
+            </div>
+            <div class="text-[10px] text-sky-400/80 mt-0.5">含無專注可賺品項，高階暴利首選</div>
           </div>
 
           <div class="bg-gradient-to-br from-amber-950/40 via-amber-900/20 to-albion-panel border border-amber-500/50 rounded-lg p-3">
             <div class="text-[11px] text-amber-300 font-bold flex items-center justify-between">
-              <span>🌟 每日利潤榜首 (理論極限)</span>
-              <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold" title="計算方式：黑市全日銷量 × 單件實質淨利 (全伺服器極限天花板)">日銷量×淨利</span>
+              <span>🌟 理論每日天花板榜首</span>
+              <button @click.stop="openGlossary('realizable_vs_daily')" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold hover:bg-amber-400" title="理論極限 = 全日黑市銷量 × 單件淨利（點擊查看說明）">日銷量×淨利 ?</button>
             </div>
             <div class="text-xl font-bold text-amber-400 mt-0.5 font-mono">+{{ formatNumber(maxPotentialItem.potential) }} <span class="text-xs text-amber-200/80 font-normal">銀/日</span></div>
             <div class="text-[10px] text-gray-300 truncate mt-0.5 flex items-center justify-between">
@@ -408,7 +439,7 @@
             <button @click="resetWorkshops"
                     :class="selectedWorkshops.length === 0 ? 'bg-indigo-600 text-white font-bold shadow-sm ring-1 ring-indigo-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
                     class="px-2.5 py-1 rounded transition">
-              全部
+              全部工坊
             </button>
             <button v-for="cat in workshopOptions" :key="cat.value"
                     @click="toggleWorkshop(cat.value)"
@@ -477,9 +508,9 @@
                      class="w-full px-3 py-1.5 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-indigo-500">
             </div>
 
-            <!-- 利潤計算成本模式按鈕組 (無專注 15.2% vs 下專注 47.9%) -->
+            <!-- 利潤計算成本模式按鈕組 (全站共用) -->
             <div class="flex items-center space-x-1.5 shrink-0">
-              <span class="text-gray-400 font-medium">計算模式:</span>
+              <span class="text-gray-400 font-medium">計算模式 <span class="text-[10px] text-sky-400/90">(全站共用)</span>:</span>
               <div class="inline-flex rounded p-0.5 bg-albion-card border border-albion-border">
                 <button @click="costMode = 'no_focus'"
                         :class="costMode === 'no_focus' ? 'bg-indigo-600 text-white font-bold shadow-sm ring-1 ring-indigo-400' : 'text-gray-400 hover:text-white'"
@@ -494,27 +525,35 @@
               </div>
             </div>
 
-            <!-- 排序 (精簡為 3 個最推薦核心指標) -->
+            <!-- 排序 -->
             <div class="flex items-center space-x-1.5 shrink-0">
               <span class="text-gray-400">排序:</span>
               <select v-model="sortBy" 
                       class="py-1.5 px-2 bg-albion-card border border-albion-border rounded text-amber-300 font-bold focus:outline-none focus:border-indigo-500">
-                <option value="potential_desc">🌟 每日利潤 (理論極限)</option>
-                <option value="profit_desc">💵 單件淨利潤</option>
+                <option value="batch_profit_desc">🛡️ 安全批量可實現利潤 (推薦)</option>
+                <option value="potential_desc">🌟 理論每日極限 (日銷量×淨利)</option>
+                <option value="focus_efficiency_desc">🎯 專注效率 (銀/點)</option>
+                <option value="profit_desc">💵 單件實質淨利潤</option>
                 <option value="roi_desc">📊 ROI 投報率</option>
               </select>
             </div>
 
-            <!-- 🛡️ 現貨深度可製造過濾 (預設啟用) -->
-            <div class="flex items-center space-x-2 shrink-0">
+            <!-- 🛡️ 現貨深度可製造過濾 + 版面密度切換 -->
+            <div class="flex items-center flex-wrap gap-2 shrink-0">
               <button @click="onlyCraftable = !onlyCraftable"
                       :class="onlyCraftable ? 'bg-emerald-600 text-white font-extrabold shadow ring-1 ring-emerald-400' : 'bg-albion-card hover:bg-albion-hover text-emerald-300 border border-emerald-600/50'"
-                      class="px-2.5 py-1 rounded text-xs transition flex items-center space-x-1"
-                      title="一鍵過濾紅城原料盤口不足的裝備，僅顯示能夠立即採購製造的品項">
+                      class="px-2.5 py-1 rounded text-xs transition flex items-center space-x-1.5"
+                      :title="`目前模式可賺且現貨充足品項 ${countProfitableCraftable} 件（全庫現貨足夠共 ${countCraftableItems} 件）`">
                 <span>🛡️ 僅看現貨可造</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded font-mono" :class="onlyCraftable ? 'bg-black text-emerald-300' : 'bg-emerald-950 text-emerald-200'">
-                  {{ countCraftableItems }} 件
+                  可賺 {{ countProfitableCraftable }} / 全庫 {{ countCraftableItems }}
                 </span>
+              </button>
+
+              <button @click="tableDensity = tableDensity === 'compact' ? 'detail' : 'compact'"
+                      class="px-2.5 py-1 rounded text-xs transition bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border whitespace-nowrap"
+                      title="切換「精簡檢視」與「詳細檢視」（含日誌細項、週均對照等輔助欄位）">
+                {{ tableDensity === 'compact' ? '📐 精簡檢視' : '📋 詳細檢視' }}
               </button>
             </div>
 
@@ -522,37 +561,116 @@
 
         </div>
 
-        <!-- 狀態進度提示 -->
-        <div v-if="scanProgressMsg" class="text-xs text-gray-400 flex items-center justify-between px-1">
-          <span>{{ scanProgressMsg }}</span>
-          <span v-if="lastScanTime">最後更新: {{ formatTime(lastScanTime) }}</span>
+        <!-- 列表口徑狀態條 & 最後更新時間 (#1, #21) -->
+        <div id="radar-table-top" class="bg-albion-card/70 border border-albion-border/70 rounded-lg px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-white">
+              目前顯示 <span class="text-indigo-300 font-mono">{{ filteredEquipments.length }}</span>／全庫可賺 <span class="text-emerald-300 font-mono">{{ costMode === 'focus' ? countProfitableFocus : countProfitableNoFocus }}</span> 件
+            </span>
+            <span class="text-gray-500">·</span>
+            <span class="text-gray-400">已套用:</span>
+            <span v-for="tag in activeRadarFilterTags" :key="tag"
+                  class="text-[10px] px-1.5 py-0.5 rounded bg-albion-panel text-gray-300 border border-albion-border">
+              {{ tag }}
+            </span>
+          </div>
+          <div class="text-[11px] text-gray-400 flex items-center gap-3 font-mono">
+            <span v-if="scanProgressMsg" class="text-indigo-300 font-sans">{{ scanProgressMsg }}</span>
+            <span v-if="lastScanTime">最後更新: {{ formatTaipeiDateTime(lastScanTime) }}</span>
+          </div>
         </div>
 
-        <!-- 裝備利潤主表格 -->
+        <!-- 裝備利潤主表格（桌面表格 + 手機精簡卡片） -->
         <div class="bg-albion-panel border border-albion-border rounded-lg overflow-hidden">
-          <div class="overflow-x-auto">
+          <!-- 載入中骨架 -->
+          <div v-if="isLoadingRadar" class="p-10 text-center space-y-2 text-indigo-300">
+            <div class="text-2xl animate-spin inline-block">⏳</div>
+            <div class="text-xs font-bold">正在載入最新黑市與六城材料行情...</div>
+          </div>
+
+          <template v-else>
+          <!-- 📱 手機版精簡卡片清單 -->
+          <div class="md:hidden divide-y divide-albion-border/50">
+            <div v-for="item in pagedEquipments" :key="'mob_radar_' + item.api_id"
+                 @click="toggleExpand(item.api_id)"
+                 class="p-3 space-y-2 cursor-pointer transition"
+                 :class="[(item.craftable_qty !== undefined && item.craftable_qty <= 0) ? 'opacity-60 bg-slate-950/50' : (getItemProfit(item) > 0 ? 'bg-emerald-950/15' : '')]">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center flex-wrap gap-1.5">
+                    <span class="text-[10px] px-1.5 py-0.2 rounded font-bold" :class="getTierBadgeClass(item.tier)">T{{ item.tier }}</span>
+                    <span class="font-bold text-white text-sm truncate">{{ item.name.replace('T' + item.tier + ' ', '') }}</span>
+                    <button @click.stop="copyTextWithFeedback(item.name.replace('T' + item.tier + ' ', ''), '已複製名稱')" class="text-gray-400 hover:text-amber-300 text-xs">📋</button>
+                  </div>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-1 text-[10px]">
+                    <span class="text-gray-400">{{ item.subcat }}</span>
+                    <span v-if="(item.craftable_qty || 0) >= 1" class="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">
+                      🟢 可造 {{ item.craftable_qty }}
+                    </span>
+                    <span v-else class="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">
+                      ⚠️ 缺料 0 件
+                    </span>
+                    <span v-if="item.bubble_risk && item.bubble_risk !== 'stable' && item.bubble_risk !== 'normal'" class="px-1.5 py-0.2 rounded font-bold" :class="getBubbleBadgeClass(item.bubble_risk)">
+                      {{ item.bubble_badge }}
+                    </span>
+                  </div>
+                </div>
+                <button @click.stop="addToBatch(item, getSafeBatchQty(item))"
+                        :disabled="getSafeBatchQty(item) <= 0"
+                        class="px-2.5 py-1.5 rounded text-xs font-bold shrink-0 whitespace-nowrap transition"
+                        :class="getSafeBatchQty(item) > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'">
+                  {{ getSafeBatchQty(item) > 0 ? `🛡️ +${getSafeBatchQty(item)}` : '缺料 0' }}
+                </button>
+              </div>
+              <div v-if="(item.craftable_qty !== undefined && item.craftable_qty <= 0) && item.missing_materials && item.missing_materials.length"
+                   class="text-[10px] text-rose-300 bg-rose-950/40 border border-rose-800/50 rounded px-2 py-1">
+                缺料明細: <span v-for="(mm, mi) in item.missing_materials" :key="mi" class="mr-2">T{{ mm.tier }} {{ mm.mat_name }} 需{{ mm.needed }}/現貨{{ mm.available }}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 pt-1 text-center font-mono bg-albion-card/60 rounded p-2 text-[11px]">
+                <div>
+                  <div class="text-[9px] text-gray-400">單件淨利 (ROI)</div>
+                  <div class="font-bold text-emerald-400">+{{ formatNumber(getItemProfit(item)) }}</div>
+                  <div class="text-[9px] text-emerald-500">{{ getItemRoi(item) }}%</div>
+                </div>
+                <div>
+                  <div class="text-[9px] text-gray-400">安全批量利潤</div>
+                  <div class="font-bold text-amber-300">{{ getSafeBatchQty(item) > 0 ? '+' + formatNumber(getBatchProfit(item)) : '0' }}</div>
+                  <div class="text-[9px] text-gray-400">{{ getSafeBatchQty(item) }}件/批</div>
+                </div>
+                <div>
+                  <div class="text-[9px] text-gray-400">日銷量 / 專注</div>
+                  <div class="font-bold text-white">{{ Math.round(item.daily_avg_vol || 0) }}/日</div>
+                  <div class="text-[9px] text-purple-300">+{{ item.silver_per_focus || 0 }} 銀/點</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hidden md:block overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="bg-albion-card border-b border-albion-border text-gray-400 font-semibold">
                 <tr>
-                  <th class="py-2.5 px-3 whitespace-nowrap min-w-[170px]">裝備名稱</th>
-                  <th class="py-2.5 px-2 whitespace-nowrap min-w-[130px]">隨身日誌 / 工人</th>
-                  <th class="py-2.5 px-2 text-right whitespace-nowrap min-w-[85px]">直購原成本</th>
+                  <th class="py-2.5 px-3 whitespace-nowrap min-w-[180px] sticky-col-name bg-albion-card">裝備名稱</th>
+                  <th v-if="tableDensity === 'detail'" class="py-2.5 px-2 whitespace-nowrap min-w-[130px]">
+                    隨身日誌 <button @click.stop="openGlossary('journal_subsidy')" class="text-sky-400 hover:text-white ml-0.5">?</button>
+                  </th>
+                  <th v-if="tableDensity === 'detail'" class="py-2.5 px-2 text-right whitespace-nowrap min-w-[85px]">直購原成本</th>
                   <th class="py-2.5 px-2 text-right whitespace-nowrap min-w-[110px]" :class="costMode === 'no_focus' ? 'text-indigo-300 font-bold' : 'text-gray-400'">
                     實質成本 ({{ costMode === 'focus' ? '專注' : '無專注' }})
                   </th>
-                  <th class="py-2.5 px-2 text-center whitespace-nowrap min-w-[145px]">時效 / 黑市深度</th>
+                  <th class="py-2.5 px-2 text-center whitespace-nowrap min-w-[135px]">時效 / 日均銷量</th>
                   <th class="py-2.5 px-2 text-right font-bold text-white whitespace-nowrap min-w-[115px]">黑市售價 ({{ benchmarkLabel }})</th>
                   <th class="py-2.5 px-2 text-right font-bold whitespace-nowrap min-w-[125px]" :class="costMode === 'focus' ? 'text-sky-400' : 'text-emerald-400'">
                     單件實質淨利 (ROI)
                   </th>
-                  <th class="py-2.5 px-2 text-right font-bold text-purple-300 whitespace-nowrap min-w-[110px]">
-                    🎯 專注效率
+                  <th class="py-2.5 px-2 text-right font-bold text-purple-300 whitespace-nowrap min-w-[100px]">
+                    🎯 專注效率 <button @click.stop="openGlossary('silver_per_focus')" class="text-sky-400 hover:text-white ml-0.5">?</button>
                   </th>
-                  <th class="py-2.5 px-2 text-right font-bold text-amber-300 whitespace-nowrap min-w-[120px]" title="每日利潤 = 安全批量 × 單件淨利 + 日誌收益">
-                    🌟 每日利潤
+                  <th class="py-2.5 px-2 text-right font-bold text-amber-300 whitespace-nowrap min-w-[140px]">
+                    🛡️ 批量可實現 / 理論極限 <button @click.stop="openGlossary('realizable_vs_daily')" class="text-sky-400 hover:text-white ml-0.5">?</button>
                   </th>
                   <th class="py-2.5 px-2 text-center font-bold text-sky-300 whitespace-nowrap min-w-[90px]">
-                    🛡️ 安全批量
+                    🛡️ 安全批量 <button @click.stop="openGlossary('safe_batch')" class="text-sky-400 hover:text-white ml-0.5">?</button>
                   </th>
                   <th class="py-2.5 px-2 text-center whitespace-nowrap min-w-[80px]">狀態</th>
                   <th class="py-2.5 px-2 text-center whitespace-nowrap min-w-[45px]">明細</th>
@@ -562,11 +680,13 @@
                 <template v-for="item in pagedEquipments" :key="item.api_id">
                   
                   <tr class="hover:bg-albion-hover transition cursor-pointer"
-                      :class="{'bg-emerald-950/20': getItemProfit(item) > 0}"
+                      :class="[
+                        (item.craftable_qty !== undefined && item.craftable_qty <= 0) ? 'opacity-60 bg-slate-950/60' : (getItemProfit(item) > 0 ? 'bg-emerald-950/20' : '')
+                      ]"
                       @click="toggleExpand(item.api_id)">
                     
-                    <!-- 名稱與階級 -->
-                    <td class="py-2.5 px-3 font-sans whitespace-nowrap min-w-[170px]">
+                    <!-- 名稱與階級 (凍結首欄) -->
+                    <td class="py-2.5 px-3 font-sans whitespace-nowrap min-w-[180px] sticky-col-name">
                       <div class="flex items-center space-x-2">
                         <span class="text-[10px] px-1.5 py-0.2 rounded font-bold"
                               :class="getTierBadgeClass(item.tier)">
@@ -594,7 +714,7 @@
                             </template>
                           </div>
                           <div class="flex items-center space-x-1.5 mt-0.5">
-                            <span class="text-[11px] text-gray-500">{{ item.subcat }} ({{ item.cat }})</span>
+                            <span class="text-[11px] text-gray-500">{{ item.subcat }}</span>
                             <span v-if="(item.craftable_qty || 0) >= 1" 
                                   class="text-[9px] px-1 py-0.2 rounded font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800"
                                   :title="`紅城原料現貨充足，當前盤口深度最多可直造 ${item.craftable_qty} 件`">
@@ -602,8 +722,8 @@
                             </span>
                             <span v-else 
                                   class="text-[9px] px-1 py-0.2 rounded font-mono font-bold bg-rose-950/80 text-rose-300 border border-rose-800"
-                                  title="紅城市場原料盤口不足或缺貨，無法買齊製造！">
-                              ⚠️ 深度不足 (缺料)
+                                  :title="item.missing_materials && item.missing_materials.length ? item.missing_materials.map(m => `缺 T${m.tier} ${m.mat_name} 需${m.needed}/現貨${m.available}`).join('；') : '紅城原料盤口不足或缺貨'">
+                              ⚠️ 缺料 (0 件)
                             </span>
                             <!-- 💎 紅城符石附魔省錢標誌 (純圖標) -->
                             <span v-if="item.rune_enchant && item.rune_enchant.is_cheaper"
@@ -612,12 +732,17 @@
                               💎
                             </span>
                           </div>
+                          <div v-if="(item.craftable_qty !== undefined && item.craftable_qty <= 0) && item.missing_materials && item.missing_materials.length"
+                               class="text-[10px] text-rose-300/90 mt-0.5 truncate max-w-[230px]"
+                               :title="item.missing_materials.map(m => `T${m.tier} ${m.mat_name} 需${m.needed} / 現貨${m.available}`).join('，')">
+                            缺: {{ item.missing_materials.map(m => `T${m.tier}${m.mat_name}(缺${m.shortfall})`).join('、') }}
+                          </div>
                         </div>
                       </div>
                     </td>
 
-                    <!-- 隨身日誌折現 -->
-                    <td class="py-2.5 px-2 font-sans whitespace-nowrap min-w-[130px]" @click.stop>
+                    <!-- 隨身日誌折現 (詳細模式顯示) -->
+                    <td v-if="tableDensity === 'detail'" class="py-2.5 px-2 font-sans whitespace-nowrap min-w-[130px]" @click.stop>
                       <div v-if="item.journal">
                         <div class="flex items-center space-x-1">
                           <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0"
@@ -634,8 +759,8 @@
                       <span v-else class="text-gray-500 text-[10px]">-</span>
                     </td>
 
-                    <!-- 原成本 -->
-                    <td class="py-2.5 px-2 text-right text-gray-400 whitespace-nowrap min-w-[85px]">
+                    <!-- 原成本 (詳細模式顯示) -->
+                    <td v-if="tableDensity === 'detail'" class="py-2.5 px-2 text-right text-gray-400 whitespace-nowrap min-w-[85px]">
                       {{ formatNumber(item.raw_cost) }}
                     </td>
 
@@ -652,19 +777,19 @@
                     </td>
 
                     <!-- 時效性與黑市深度 -->
-                    <td class="py-2.5 px-2 text-center font-sans whitespace-nowrap min-w-[145px]">
+                    <td class="py-2.5 px-2 text-center font-sans whitespace-nowrap min-w-[135px]">
                       <div class="flex items-center justify-center space-x-1 mb-0.5 whitespace-nowrap">
                         <span class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block" :class="getPriceAgeBadgeClass(item.price_age_level)">
                           {{ item.price_age_badge || '未知' }}
                         </span>
-                        <span v-if="item.daily_avg_vol > 0" class="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 inline-block" :class="getLiquidityBadgeClass(item.liquidity_rating)">
+                        <span v-if="tableDensity === 'detail' && item.daily_avg_vol > 0" class="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 inline-block" :class="getLiquidityBadgeClass(item.liquidity_rating)">
                           {{ item.liquidity_rating }}
                         </span>
                       </div>
                       <div v-if="item.daily_avg_vol > 0" class="text-white font-mono font-bold text-xs whitespace-nowrap">
                         {{ Math.round(item.daily_avg_vol) }} 件/日
                       </div>
-                      <div v-if="item.total_7d_vol > 0" class="text-[10px] text-gray-400 font-mono whitespace-nowrap">
+                      <div v-if="tableDensity === 'detail' && item.total_7d_vol > 0" class="text-[10px] text-gray-400 font-mono whitespace-nowrap">
                         週銷 {{ formatNumber(item.total_7d_vol) }}
                       </div>
                       <div v-else-if="!item.daily_avg_vol" class="text-gray-500 text-[10px] whitespace-nowrap">
@@ -676,7 +801,7 @@
                     <td class="py-2.5 px-2 text-right font-bold whitespace-nowrap min-w-[115px]"
                         :class="isItemPriceFromHistory(item) ? 'text-amber-300' : (getItemPrice(item) > 0 ? 'text-white' : 'text-gray-500')">
                       <div>{{ getItemPrice(item) > 0 ? formatNumber(getItemPrice(item)) : '-' }}</div>
-                      <div v-if="isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-sans flex items-center justify-end space-x-1 mt-0.5">
+                      <div v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-sans flex items-center justify-end space-x-1 mt-0.5">
                         <span class="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-normal">
                           {{ qualityBenchmark === 'history_7d' ? '7天均價' : (qualityBenchmark === 'compat_safe' && item.bubble_risk === 'high_risk' ? '防暴漲' : '週均保底') }}
                         </span>
@@ -697,7 +822,7 @@
                           {{ item.bubble_badge }}
                         </span>
                       </div>
-                      <div v-else-if="item.common_7d_avg > 0" class="text-[10px] text-gray-400 font-normal font-sans whitespace-nowrap">
+                      <div v-else-if="tableDensity === 'detail' && item.common_7d_avg > 0" class="text-[10px] text-gray-400 font-normal font-sans whitespace-nowrap">
                         週均 {{ formatNumber(item.common_7d_avg) }}
                       </div>
                     </td>
@@ -710,16 +835,16 @@
                         </span>
                         <span class="text-[10px] block" :class="getItemProfit(item) > 0 ? 'text-emerald-500' : 'text-rose-500'">
                           ({{ getItemRoi(item) }}%)
-                          <span v-if="isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-normal ml-0.5">均價預估</span>
+                          <span v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-normal ml-0.5">均價預估</span>
                         </span>
                         <!-- 暴漲時提示壓回均價後的淨利 -->
                         <span v-if="item.bubble_risk === 'high_risk' && !isItemPriceFromHistory(item)" 
                               class="text-[9px] block font-mono"
                               :class="getWeeklyAvgProfit(item) > 0 ? 'text-amber-300' : 'text-rose-400'"
                               :title="`若黑市價格跌回一週均價 (${formatNumber(item.common_7d_avg)} 銀)，實質淨利將變為 ${formatNumber(getWeeklyAvgProfit(item))} 銀`">
-                          均價後: {{ getWeeklyAvgProfit(item) > 0 ? '+' : '' }}{{ formatNumber(getWeeklyAvgProfit(item)) }} ({{ getWeeklyAvgProfit(item) > 0 ? '穩賺' : '壓回即虧' }})
+                          均價後: {{ getWeeklyAvgProfit(item) > 0 ? '+' : '' }}{{ formatNumber(getWeeklyAvgProfit(item)) }}
                         </span>
-                        <span v-if="journalSubsidyMode !== 'off' && getItemJournalSubsidy(item) > 0" class="text-[9px] text-sky-400 font-sans block">
+                        <span v-if="tableDensity === 'detail' && journalSubsidyMode !== 'off' && getItemJournalSubsidy(item) > 0" class="text-[9px] text-sky-400 font-sans block">
                           含日誌 +{{ formatNumber(getItemJournalSubsidy(item)) }}
                         </span>
                       </div>
@@ -727,37 +852,44 @@
                     </td>
 
                     <!-- 🎯 專注邊際效率 (銀/點) -->
-                    <td class="py-2.5 px-2 text-right whitespace-nowrap min-w-[110px]">
+                    <td class="py-2.5 px-2 text-right whitespace-nowrap min-w-[100px]">
                       <div v-if="item.silver_per_focus > 0">
                         <span class="font-bold font-mono text-xs" :class="item.silver_per_focus >= 80 ? 'text-emerald-400' : 'text-purple-300'">
                           +{{ item.silver_per_focus }}
                         </span>
-                        <span class="text-[10px] text-gray-400 font-sans block">銀/點 (耗{{ item.focus_cost || 0 }})</span>
+                        <span v-if="tableDensity === 'detail'" class="text-[10px] text-gray-400 font-sans block">銀/點 (耗{{ item.focus_cost || 0 }})</span>
                       </div>
                       <span v-else-if="item.focus_cost" class="text-[10px] text-gray-500 font-mono">
-                        0 (耗{{ item.focus_cost }})
+                        0 <span v-if="tableDensity === 'detail'">(耗{{ item.focus_cost }})</span>
                       </span>
                       <span v-else class="text-gray-600">-</span>
                     </td>
 
-                    <!-- 每日理論極限 (單一數值) -->
-                    <td class="py-2.5 px-2 text-right font-mono whitespace-nowrap min-w-[110px]"
-                        :title="`💡 理論每日利潤 (全日銷量全部賣出): +${formatNumber(getItemDailyPotential(item))} 銀/日\n📈 穩健單日估計: +${formatNumber(getRealisticDailyPotential(item))} 銀/日\n🎯 單批推薦獲利 (${getSafeBatchQty(item)}件): +${formatNumber(getBatchProfit(item))} 銀`">
-                      <div v-if="getItemDailyPotential(item) > 0" class="font-extrabold text-amber-400 text-sm leading-tight">
-                        +{{ formatNumber(getItemDailyPotential(item)) }}<span class="text-[10px] text-amber-300/80 font-normal ml-0.5">/日</span>
+                    <!-- 批量可實現利潤 / 理論每日極限 (#3 口徑分離對齊) -->
+                    <td class="py-2.5 px-2 text-right font-mono whitespace-nowrap min-w-[140px]"
+                        :title="`🛡️ 單批可實現 (${getSafeBatchQty(item)}件): +${formatNumber(getBatchProfit(item))} 銀 (日做2批穩健: +${formatNumber(getRealisticDailyPotential(item))} 銀)\n🌟 理論每日極限 (全日銷量全部賣出): +${formatNumber(getItemDailyPotential(item))} 銀/日`">
+                      <div v-if="getBatchProfit(item) > 0" class="font-extrabold text-amber-400 text-sm leading-tight">
+                        +{{ formatNumber(getBatchProfit(item)) }}<span class="text-[10px] text-amber-300/80 font-normal ml-0.5">/批</span>
                       </div>
-                      <span v-else class="text-gray-600">-</span>
+                      <div v-else class="text-gray-500 text-xs">
+                        0<span class="text-[10px] ml-0.5">/批</span>
+                      </div>
+                      <div v-if="getItemDailyPotential(item) > 0" class="text-[10px] text-gray-400 font-sans mt-0.5">
+                        極限: +{{ formatNumber(getItemDailyPotential(item)) }}/日
+                      </div>
                     </td>
 
                     <!-- 🛡️ 安全批量與加入按鈕 -->
                     <td class="py-2.5 px-2 text-center font-sans whitespace-nowrap min-w-[90px]" @click.stop>
                       <button @click="addToBatch(item, getSafeBatchQty(item))"
-                              :title="`加入推薦安全批量 (${getSafeBatchQty(item)} 件 | 單批淨利 ${formatNumber(getBatchProfit(item))} 銀 | 預估消化 ~${Math.max(1, Math.ceil(getSafeBatchQty(item) / Math.max(1, (item.daily_avg_vol || 1) * 0.4)))} 天 | 封頂 ${safeBatchCap || '不限'})`"
-                              class="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition shadow-sm flex items-center justify-center space-x-1 mx-auto whitespace-nowrap">
-                        <span>🛡️</span>
-                        <span>+{{ getSafeBatchQty(item) }}</span>
+                              :disabled="getSafeBatchQty(item) <= 0"
+                              :title="getSafeBatchQty(item) > 0 ? `加入推薦安全批量 (${getSafeBatchQty(item)} 件 | 單批淨利 ${formatNumber(getBatchProfit(item))} 銀 | 預估消化 ~${Math.max(1, Math.ceil(getSafeBatchQty(item) / Math.max(1, (item.daily_avg_vol || 1) * 0.4)))} 天 | 封頂 ${safeBatchCap || '不限'})` : '此裝備目前紅城材料現貨缺料 (0 件)，無法加入批量'"
+                              class="px-2 py-1 rounded text-[10px] font-bold transition shadow-sm flex items-center justify-center space-x-1 mx-auto whitespace-nowrap"
+                              :class="getSafeBatchQty(item) > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'">
+                        <span>{{ getSafeBatchQty(item) > 0 ? '🛡️' : '⚠️' }}</span>
+                        <span>{{ getSafeBatchQty(item) > 0 ? `+${getSafeBatchQty(item)}` : '0 件' }}</span>
                       </button>
-                      <div class="text-[9px] text-gray-400 font-mono mt-0.5 whitespace-nowrap">安全批量 (封頂{{ safeBatchCap || '∞' }})</div>
+                      <div v-if="tableDensity === 'detail'" class="text-[9px] text-gray-400 font-mono mt-0.5 whitespace-nowrap">安全批量 (封頂{{ safeBatchCap || '∞' }})</div>
                     </td>
 
                     <!-- 狀態 -->
@@ -802,9 +934,12 @@
                             <span>| 無專注成本: {{ formatNumber(getItemCost(item, false)) }}</span>
                             <span>| 專注成本: {{ formatNumber(getItemCost(item, true)) }}</span>
                             <span class="text-purple-300 font-mono">| 🎯 專精: 內{{ getMasterySpec(item.subcat) }}/外{{ getItemSpec(item.base_id) }} (+{{ getItemCraftingOdds(item).qb }} QB)</span>
-                            <button @click="addToBatch(item, item.safe_batch_qty || 5)" class="ml-2 px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition shadow flex items-center space-x-1">
-                              <span>🛡️</span>
-                              <span>加入安全批量 (+{{ item.safe_batch_qty || 5 }}件)</span>
+                            <button @click="addToBatch(item, getSafeBatchQty(item))"
+                                    :disabled="getSafeBatchQty(item) <= 0"
+                                    class="ml-2 px-2.5 py-1 rounded font-bold text-xs transition shadow flex items-center space-x-1"
+                                    :class="getSafeBatchQty(item) > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-gray-800 text-gray-500 cursor-not-allowed'">
+                              <span>{{ getSafeBatchQty(item) > 0 ? '🛡️' : '⚠️' }}</span>
+                              <span>{{ getSafeBatchQty(item) > 0 ? `加入安全批量 (+${getSafeBatchQty(item)}件)` : '紅城缺料 (無法批量)' }}</span>
                             </button>
                             <!-- 🔮 紅城 .1 符石製程分析 -->
                             <div v-if="item.rune_enchant && item.rune_enchant.applicable" class="w-full text-[11px] text-amber-300/90 bg-amber-950/40 p-2 rounded border border-amber-800/40 flex flex-wrap items-center gap-2 mt-1 font-mono">
@@ -1057,17 +1192,35 @@
             </div>
           </div>
 
-          <!-- 分頁 -->
-          <div v-if="filteredEquipments.length > pageSize" class="bg-albion-card px-4 py-2 flex items-center justify-between border-t border-albion-border text-xs text-gray-400">
-            <span>顯示 {{ (currentPage - 1) * pageSize + 1 }} ~ {{ Math.min(currentPage * pageSize, filteredEquipments.length) }}，共 {{ filteredEquipments.length }} 項</span>
-            <div class="flex space-x-1">
-              <button @click="currentPage = Math.max(1, currentPage - 1)" :disabled="currentPage === 1"
-                      class="px-2 py-1 rounded bg-albion-panel disabled:opacity-40 border border-albion-border">上一頁</button>
+          <div v-if="filteredEquipments.length === 0" class="md:hidden text-center py-10 text-gray-400 text-xs">
+            無符合條件的裝備。
+          </div>
+
+          <!-- 分頁 (#11 換頁自動捲回頂端 + 每頁筆數 + 頁碼跳轉) -->
+          <div v-if="filteredEquipments.length > 0" class="bg-albion-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-albion-border text-xs text-gray-400">
+            <div class="flex items-center space-x-2">
+              <span>顯示 {{ (currentPage - 1) * pageSize + 1 }} ~ {{ Math.min(currentPage * pageSize, filteredEquipments.length) }}，共 {{ filteredEquipments.length }} 項</span>
+              <select v-model.number="pageSize" class="px-1.5 py-0.5 bg-albion-panel border border-albion-border rounded text-gray-200 text-xs">
+                <option :value="20">20 筆/頁</option>
+                <option :value="40">40 筆/頁</option>
+                <option :value="80">80 筆/頁</option>
+                <option :value="100">100 筆/頁</option>
+              </select>
+            </div>
+            <div v-if="totalPages > 1" class="flex items-center space-x-1">
+              <button @click="goToRadarPage(currentPage - 1)" :disabled="currentPage === 1"
+                      class="px-2 py-1 rounded bg-albion-panel hover:bg-albion-hover disabled:opacity-40 border border-albion-border">上一頁</button>
               <span class="px-2 py-1 rounded bg-albion-panel font-bold text-white border border-albion-border">{{ currentPage }} / {{ totalPages }}</span>
-              <button @click="currentPage = Math.min(totalPages, currentPage + 1)" :disabled="currentPage === totalPages"
-                      class="px-2 py-1 rounded bg-albion-panel disabled:opacity-40 border border-albion-border">下一頁</button>
+              <button @click="goToRadarPage(currentPage + 1)" :disabled="currentPage === totalPages"
+                      class="px-2 py-1 rounded bg-albion-panel hover:bg-albion-hover disabled:opacity-40 border border-albion-border">下一頁</button>
+              <input type="number" min="1" :max="totalPages" v-model.number="radarPageInput"
+                     @keyup.enter="goToRadarPage(radarPageInput)"
+                     class="w-12 px-1.5 py-1 bg-albion-panel border border-albion-border rounded text-center text-white font-mono">
+              <button @click="goToRadarPage(radarPageInput)"
+                      class="px-2 py-1 rounded bg-indigo-600/80 hover:bg-indigo-600 text-white font-bold">跳轉</button>
             </div>
           </div>
+          </template>
 
         </div>
 
@@ -1078,32 +1231,44 @@
 
         
 
-        <!-- 數據摘要看板 (聚焦自身利潤、專注與日誌產出) -->
+        <!-- 數據摘要看板 (全庫概覽) -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
-            <div class="text-[11px] text-gray-400">總監控 / 可獲利品項</div>
-            <div class="text-xl font-bold text-white mt-0.5">{{ equipments.length }} <span class="text-xs text-gray-500 font-normal">件 (4.0~8.3)</span></div>
+            <div class="text-[11px] text-gray-400 flex items-center justify-between">
+              <span>全庫監控 / 皇家可獲利</span>
+              <span class="text-[9px] px-1 rounded bg-gray-800 text-gray-300">未篩選總數</span>
+            </div>
+            <div class="text-xl font-bold text-white mt-0.5">
+              <span v-if="isLoadingRadar" class="text-sm text-amber-300 animate-pulse">載入中...</span>
+              <template v-else>{{ equipments.length }} <span class="text-xs text-gray-500 font-normal">件 (4.0~8.3)</span></template>
+            </div>
             <div class="text-[10px] text-emerald-400 mt-0.5 font-bold">
-              可獲利: {{ profitableRoyalCount }} 件 ({{ ((profitableRoyalCount / (equipments.length || 1)) * 100).toFixed(0) }}%)
+              目前模式可獲利: {{ profitableRoyalCount }} 件 ({{ ((profitableRoyalCount / (equipments.length || 1)) * 100).toFixed(0) }}%)
             </div>
           </div>
 
           <div class="bg-albion-panel border border-emerald-900/40 rounded-lg p-3">
-            <div class="text-[11px] text-emerald-400">無專注可賺 (24.8% 皇家加成)</div>
-            <div class="text-xl font-bold text-emerald-400 mt-0.5 font-mono">{{ countRoyalNoFocus }} <span class="text-xs font-normal">件</span></div>
+            <div class="text-[11px] text-emerald-400">全庫・無專注可賺 (加成城 24.8% / 紅城 15.2%)</div>
+            <div class="text-xl font-bold text-emerald-400 mt-0.5 font-mono">
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <template v-else>{{ countRoyalNoFocus }} <span class="text-xs font-normal">件</span></template>
+            </div>
             <div class="text-[10px] text-emerald-400/80 mt-0.5">{{ ((countRoyalNoFocus / (equipments.length || 1)) * 100).toFixed(0) }}% 基礎返還盈利覆蓋率</div>
           </div>
 
           <div class="bg-albion-panel border border-sky-900/40 rounded-lg p-3">
-            <div class="text-[11px] text-sky-400">下專注才賺 (47.9% 專注返還)</div>
-            <div class="text-xl font-bold text-sky-400 mt-0.5 font-mono">{{ countRoyalFocus }} <span class="text-xs font-normal">件</span></div>
-            <div class="text-[10px] text-sky-400/80 mt-0.5">高階附魔暴利選品首選</div>
+            <div class="text-[11px] text-sky-400">全庫・下專注可賺 (47.9% 返還)</div>
+            <div class="text-xl font-bold text-sky-400 mt-0.5 font-mono">
+              <span v-if="isLoadingRadar" class="text-sm animate-pulse">...</span>
+              <template v-else>{{ countRoyalFocusTotal }} <span class="text-xs font-normal">件</span> <span class="text-[11px] text-sky-300/90 font-normal">(專注新增 +{{ countRoyalFocus }})</span></template>
+            </div>
+            <div class="text-[10px] text-sky-400/80 mt-0.5">含無專注可賺品項，高階附魔首選</div>
           </div>
 
           <div class="bg-gradient-to-br from-amber-950/40 via-amber-900/20 to-albion-panel border border-amber-500/50 rounded-lg p-3">
             <div class="text-[11px] text-amber-300 font-bold flex items-center justify-between">
-              <span>🌟 皇家每日利潤榜首 (理論極限)</span>
-              <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold" title="計算方式：黑市全日銷量 × 皇家單件淨利 (全伺服器極限天花板)">日銷量×淨利</span>
+              <span>🌟 皇家理論每日天花板榜首</span>
+              <button @click.stop="openGlossary('realizable_vs_daily')" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-extrabold hover:bg-amber-400" title="計算方式：黑市全日銷量 × 皇家單件淨利">日銷量×淨利 ?</button>
             </div>
             <div class="text-xl font-bold text-amber-400 mt-0.5 font-mono">+{{ formatNumber(maxRoyalPotentialItem.potential) }} <span class="text-xs text-amber-200/80 font-normal">銀/日</span></div>
             <div class="text-[10px] text-gray-300 truncate mt-0.5 flex items-center justify-between">
@@ -1113,12 +1278,12 @@
           </div>
         </div>
 
-        <!-- 皇家五大城市快篩選條 -->
+        <!-- 皇家六大城市快篩選條 (+迷霧城 Brecilien / 紅城基準對照說明 #17, #24) -->
         <div class="bg-albion-panel border border-albion-border rounded-lg p-2.5 space-y-2 text-xs shadow-sm">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="text-gray-300 font-bold flex items-center space-x-1.5">
               <span>🏰</span>
-              <span>指定製造城市快選 (直接切換該城加成裝備):</span>
+              <span>指定製造城市快選 (五大皇家城 +15% &amp; 迷霧城背包/披風 +15%，紅城戰拳作基準對照):</span>
             </div>
             <span class="text-[11px] text-amber-300 font-mono">共 {{ filteredRoyalEquipments.length }} 件符合品項</span>
           </div>
@@ -1143,7 +1308,7 @@
             <button @click="resetRoyalWorkshops"
                     :class="royalSelectedWorkshops.length === 0 ? 'bg-amber-600 text-white font-bold shadow-sm ring-1 ring-amber-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
                     class="px-2.5 py-1 rounded transition">
-              全部
+              全部工坊
             </button>
             <button v-for="cat in workshopOptions" :key="'royal_' + cat.value"
                     @click="toggleRoyalWorkshop(cat.value)"
@@ -1212,9 +1377,9 @@
                      class="w-full px-3 py-1.5 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500">
             </div>
 
-            <!-- 利潤計算成本模式按鈕組 (無專注 24.8% vs 下專注 47.9%) -->
+            <!-- 利潤計算成本模式按鈕組 (全站共用) -->
             <div class="flex items-center space-x-1.5 shrink-0">
-              <span class="text-gray-400 font-medium">計算模式:</span>
+              <span class="text-gray-400 font-medium">計算模式 <span class="text-[10px] text-sky-400/90">(全站共用)</span>:</span>
               <div class="inline-flex rounded p-0.5 bg-albion-card border border-albion-border">
                 <button @click="costMode = 'no_focus'"
                         :class="costMode === 'no_focus' ? 'bg-amber-600 text-white font-bold shadow-sm ring-1 ring-amber-400' : 'text-gray-400 hover:text-white'"
@@ -1229,60 +1394,147 @@
               </div>
             </div>
 
-            <!-- 排序 (精簡為 4 個核心指標：每日利潤、單件淨利、ROI、批量利潤100件) -->
+            <!-- 排序 -->
             <div class="flex items-center space-x-1.5 shrink-0">
               <span class="text-gray-400">排序:</span>
               <select v-model="royalSortBy" 
                       class="py-1.5 px-2 bg-albion-card border border-albion-border rounded text-amber-300 font-bold focus:outline-none focus:border-amber-500">
-                <option value="royal_potential_desc">🌟 皇家每日利潤 (理論極限)</option>
-                <option value="royal_profit_desc">💵 單件淨利潤</option>
+                <option value="royal_safe_batch_desc">🛡️ 安全批量可實現利潤 (推薦)</option>
+                <option value="royal_batch_profit_desc">📦 皇家自訂批量利潤 ({{ royalBatchQty }}件)</option>
+                <option value="royal_potential_desc">🌟 理論每日極限 (日銷量×淨利)</option>
+                <option value="royal_focus_eff_desc">🎯 專注效率 (銀/點)</option>
+                <option value="royal_profit_desc">💵 單件實質淨利潤</option>
                 <option value="royal_roi_desc">📊 皇家投報率 (ROI)</option>
-                <option value="royal_batch_profit_desc">📦 皇家批量利潤 (100件)</option>
               </select>
             </div>
 
-            <!-- 🛡️ 皇家現貨深度可製造過濾 (預設啟用) -->
-            <div class="flex items-center space-x-2 shrink-0">
+            <!-- 🛡️ 皇家現貨深度可製造過濾 + 密度切換 -->
+            <div class="flex items-center flex-wrap gap-2 shrink-0">
               <button @click="royalOnlyCraftable = !royalOnlyCraftable"
                       :class="royalOnlyCraftable ? 'bg-emerald-600 text-white font-extrabold shadow ring-1 ring-emerald-400' : 'bg-albion-card hover:bg-albion-hover text-emerald-300 border border-emerald-600/50'"
-                      class="px-2.5 py-1 rounded text-xs transition flex items-center space-x-1"
-                      title="一鍵過濾精煉產地原料盤口不足的裝備，僅顯示能夠立即採購製造的品項">
+                      class="px-2.5 py-1 rounded text-xs transition flex items-center space-x-1.5"
+                      :title="`目前模式可賺且產地現貨充足品項 ${countRoyalProfitableCraftable} 件（全庫產地現貨充足共 ${countRoyalCraftableItems} 件）`">
                 <span>🛡️ 僅看現貨可造</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded font-mono" :class="royalOnlyCraftable ? 'bg-black text-emerald-300' : 'bg-emerald-950 text-emerald-200'">
-                  {{ countRoyalCraftableItems }} 件
+                  可賺 {{ countRoyalProfitableCraftable }} / 全庫 {{ countRoyalCraftableItems }}
                 </span>
+              </button>
+
+              <button @click="tableDensity = tableDensity === 'compact' ? 'detail' : 'compact'"
+                      class="px-2.5 py-1 rounded text-xs transition bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border whitespace-nowrap">
+                {{ tableDensity === 'compact' ? '📐 精簡檢視' : '📋 詳細檢視' }}
               </button>
             </div>
 
           </div>
         </div>
 
+        <!-- 皇家列表口徑狀態條 -->
+        <div id="royal-table-top" class="bg-albion-card/70 border border-albion-border/70 rounded-lg px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-white">
+              目前顯示 <span class="text-amber-300 font-mono">{{ filteredRoyalEquipments.length }}</span>／全庫皇家可賺 <span class="text-emerald-300 font-mono">{{ profitableRoyalCount }}</span> 件
+            </span>
+            <span class="text-gray-500">·</span>
+            <span class="text-gray-400">已套用:</span>
+            <span v-for="tag in activeRoyalFilterTags" :key="tag"
+                  class="text-[10px] px-1.5 py-0.5 rounded bg-albion-panel text-gray-300 border border-albion-border">
+              {{ tag }}
+            </span>
+          </div>
+          <div v-if="lastScanTime" class="text-[11px] text-gray-400 font-mono">
+            最後更新: {{ formatTaipeiDateTime(lastScanTime) }}
+          </div>
+        </div>
+
         <!-- 皇家城市製造資料表 (自身成本 + 黑市售價 + 隨身日誌產出) -->
         <div class="bg-albion-panel border border-albion-border rounded-lg overflow-hidden shadow">
-          <div class="overflow-x-auto">
+          <div v-if="isLoadingRadar" class="p-10 text-center space-y-2 text-amber-300">
+            <div class="text-2xl animate-spin inline-block">⏳</div>
+            <div class="text-xs font-bold">正在載入皇家產地與黑市行情...</div>
+          </div>
+
+          <template v-else>
+          <!-- 📱 手機版皇家精簡卡片 -->
+          <div class="md:hidden divide-y divide-albion-border/50">
+            <div v-for="item in pagedRoyalEquipments" :key="'mob_royal_' + item.api_id"
+                 @click="toggleExpand(item.api_id)"
+                 class="p-3 space-y-2 cursor-pointer transition"
+                 :class="[(item.royal_craftable_qty !== undefined && item.royal_craftable_qty <= 0) ? 'opacity-60 bg-slate-950/50' : (getRoyalItemProfit(item) > 0 ? 'bg-emerald-950/15' : '')]">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center flex-wrap gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px]" :class="getTierBadgeClass(item.tier)">T{{ item.tier }}</span>
+                    <span class="font-bold text-white text-sm truncate">{{ item.name.replace('T' + item.tier + ' ', '') }}</span>
+                    <span class="text-[10px] px-1.5 py-0.2 rounded border" :class="getCityBadgeClass(item.royal_city)">{{ item.royal_city_icon }} {{ item.royal_city_short }}</span>
+                  </div>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-1 text-[10px]">
+                    <span v-if="(item.royal_craftable_qty || 0) >= 1" class="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">
+                      🟢 產地可造 {{ item.royal_craftable_qty }}
+                    </span>
+                    <span v-else class="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">
+                      ⚠️ 產地缺料 0 件
+                    </span>
+                    <span class="text-amber-300 font-mono">RRR {{ ((costMode === 'focus' ? (item.royal_rrr_focus || 0.479) : (item.royal_rrr_no_focus || 0.248)) * 100).toFixed(1) }}%</span>
+                  </div>
+                </div>
+                <button @click.stop="addToBatchFromRoyal(item, getRoyalSafeBatchQty(item))"
+                        :disabled="getRoyalSafeBatchQty(item) <= 0"
+                        class="px-2.5 py-1.5 rounded text-xs font-extrabold shrink-0 whitespace-nowrap transition"
+                        :class="getRoyalSafeBatchQty(item) > 0 ? 'bg-amber-600 hover:bg-amber-500 text-black' : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'">
+                  {{ getRoyalSafeBatchQty(item) > 0 ? `🛡️ +${getRoyalSafeBatchQty(item)}` : '缺料 0' }}
+                </button>
+              </div>
+              <div v-if="(item.royal_craftable_qty !== undefined && item.royal_craftable_qty <= 0) && item.royal_missing_materials && item.royal_missing_materials.length"
+                   class="text-[10px] text-rose-300 bg-rose-950/40 border border-rose-800/50 rounded px-2 py-1">
+                產地缺料: <span v-for="(mm, mi) in item.royal_missing_materials" :key="mi" class="mr-2">T{{ mm.tier }} {{ mm.mat_name }} ({{ mm.city_zh }}) 需{{ mm.needed }}/現貨{{ mm.available }}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 pt-1 text-center font-mono bg-albion-card/60 rounded p-2 text-[11px]">
+                <div>
+                  <div class="text-[9px] text-gray-400">單件淨利 (ROI)</div>
+                  <div class="font-bold text-emerald-400">+{{ formatNumber(getRoyalItemProfit(item)) }}</div>
+                  <div class="text-[9px] text-emerald-500">{{ getRoyalItemRoi(item) }}%</div>
+                </div>
+                <div>
+                  <div class="text-[9px] text-gray-400">安全批量利潤</div>
+                  <div class="font-bold text-amber-300">{{ getRoyalSafeBatchQty(item) > 0 ? '+' + formatNumber(getRoyalBatchProfit(item)) : '0' }}</div>
+                  <div class="text-[9px] text-gray-400">{{ getRoyalSafeBatchQty(item) }}件/批</div>
+                </div>
+                <div>
+                  <div class="text-[9px] text-gray-400">日銷量 / 極限</div>
+                  <div class="font-bold text-white">{{ Math.round(item.daily_avg_vol || 0) }}/日</div>
+                  <div class="text-[9px] text-gray-400">+{{ formatNumber(getRoyalDailyPotential(item)) }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hidden md:block overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="bg-albion-card text-gray-400 border-b border-albion-border font-semibold">
                 <tr>
-                  <th class="py-2.5 px-3 min-w-[190px]">裝備品項 (4.0~8.3)</th>
+                  <th class="py-2.5 px-3 min-w-[190px] sticky-col-name bg-albion-card">裝備品項 (4.0~8.3)</th>
                   <th class="py-2.5 px-2 min-w-[130px]">建議製造城市</th>
-                  <th class="py-2.5 px-2 min-w-[130px]">隨身日誌產出</th>
-                  <th class="py-2.5 px-2 text-right min-w-[110px]">產地原料採購</th>
+                  <th v-if="tableDensity === 'detail'" class="py-2.5 px-2 min-w-[130px]">隨身日誌產出</th>
+                  <th v-if="tableDensity === 'detail'" class="py-2.5 px-2 text-right min-w-[110px]">產地原料採購</th>
                   <th class="py-2.5 px-2 text-right min-w-[110px]">皇家實質成本</th>
                   <th class="py-2.5 px-2 text-right min-w-[110px]">黑市收購價</th>
                   <th class="py-2.5 px-2 text-right min-w-[120px]">皇家單件淨利 & ROI</th>
-                  <th class="py-2.5 px-2 text-right min-w-[140px]" :title="'📦 批量利潤：以自訂批量 (' + royalBatchQty + ' 件) × 單件淨利計算，並預估黑市消化天數'">📦 批量利潤</th>
-                  <th class="py-2.5 px-3 text-center min-w-[110px]">快捷操作</th>
+                  <th class="py-2.5 px-2 text-right min-w-[155px]">
+                    🛡️ 安全批量可實現 / 自訂批量 <button @click.stop="openGlossary('realizable_vs_daily')" class="text-sky-400 hover:text-white ml-0.5">?</button>
+                  </th>
+                  <th class="py-2.5 px-3 text-center min-w-[135px]">快捷操作</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-albion-border/40 font-mono">
                 <template v-for="item in pagedRoyalEquipments" :key="item.api_id">
                   
                   <tr class="hover:bg-albion-hover transition cursor-pointer"
-                      :class="{'bg-emerald-950/15': getRoyalItemProfit(item) > 0}"
+                      :class="[(item.royal_craftable_qty !== undefined && item.royal_craftable_qty <= 0) ? 'opacity-60 bg-slate-950/60' : (getRoyalItemProfit(item) > 0 ? 'bg-emerald-950/15' : '')]"
                       @click="toggleExpand(item.api_id)">
                     
-                    <!-- 裝備品項 -->
-                    <td class="py-2.5 px-3 font-sans whitespace-nowrap">
+                    <!-- 裝備品項 (凍結首欄) -->
+                    <td class="py-2.5 px-3 font-sans whitespace-nowrap sticky-col-name">
                       <div class="flex items-center space-x-2">
                         <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px]" :class="getTierBadgeClass(item.tier)">
                           T{{ item.tier }}
@@ -1297,7 +1549,7 @@
                             </button>
                           </div>
                           <div class="flex items-center space-x-1.5 mt-0.5">
-                            <span class="text-[11px] text-gray-500">{{ item.subcat }} ({{ item.cat }})</span>
+                            <span class="text-[11px] text-gray-500">{{ item.subcat }}</span>
                             <span v-if="(item.royal_craftable_qty || 0) >= 1" 
                                   class="text-[9px] px-1 py-0.2 rounded font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800"
                                   :title="`產地原料現貨充足，當前產地盤口深度最多可直造 ${item.royal_craftable_qty} 件`">
@@ -1305,8 +1557,8 @@
                             </span>
                             <span v-else 
                                   class="text-[9px] px-1 py-0.2 rounded font-mono font-bold bg-rose-950/80 text-rose-300 border border-rose-800"
-                                  title="精煉產地市場原料盤口不足或缺貨，無法買齊製造！">
-                              ⚠️ 深度不足 (缺料)
+                                  :title="item.royal_missing_materials && item.royal_missing_materials.length ? item.royal_missing_materials.map(m => `缺 T${m.tier} ${m.mat_name}(${m.city_zh}) 需${m.needed}/現貨${m.available}`).join('；') : '精煉產地市場原料盤口不足或缺貨'">
+                              ⚠️ 缺料 (0 件)
                             </span>
                             <!-- 💎 皇家符石附魔省錢標誌 (純圖標) -->
                             <span v-if="item.rune_enchant && item.rune_enchant.royal_is_cheaper"
@@ -1314,6 +1566,11 @@
                                   :title="`✨ 符石附魔比直搓更賺！單件現省 +${formatNumber(item.rune_enchant.royal_saved_silver)} 銀 (需 ${item.rune_enchant.rune_count} 顆符石)\n• 皇家直搓 .1: ${formatNumber(item.rune_enchant.royal_direct_cost_no_focus)} 銀\n• 皇家搓 .0: ${formatNumber(item.rune_enchant.royal_flat_cost_no_focus)} 銀\n• 符石成本: ${formatNumber(item.rune_enchant.total_rune_cost)} 銀 (${item.rune_enchant.rune_count}顆 × ${item.rune_enchant.rune_price}銀)\n• 附魔總成本: ${formatNumber(item.rune_enchant.royal_enchant_cost_no_focus)} 銀`">
                               💎
                             </span>
+                          </div>
+                          <div v-if="(item.royal_craftable_qty !== undefined && item.royal_craftable_qty <= 0) && item.royal_missing_materials && item.royal_missing_materials.length"
+                               class="text-[10px] text-rose-300/90 mt-0.5 truncate max-w-[230px]"
+                               :title="item.royal_missing_materials.map(m => `T${m.tier} ${m.mat_name}(${m.city_zh}) 需${m.needed} / 現貨${m.available}`).join('，')">
+                            缺: {{ item.royal_missing_materials.map(m => `T${m.tier}${m.mat_name}(缺${m.shortfall})`).join('、') }}
                           </div>
                         </div>
                       </div>
@@ -1328,12 +1585,12 @@
                         <span>{{ item.royal_city_zh }}</span>
                       </button>
                       <div class="text-[9px] text-amber-400/90 font-mono mt-0.5">
-                        加成 RRR: {{ (item.royal_rrr_no_focus * 100).toFixed(1) }}%
+                        {{ item.royal_city === 'Caerleon' ? '基準對照 RRR' : '加成 RRR' }}: {{ ((costMode === 'focus' ? (item.royal_rrr_focus || 0.479) : (item.royal_rrr_no_focus || 0.248)) * 100).toFixed(1) }}%
                       </div>
                     </td>
 
-                    <!-- 隨身日誌產出 (Journal Output) -->
-                    <td class="py-2.5 px-2 font-sans whitespace-nowrap" @click.stop>
+                    <!-- 隨身日誌產出 (詳細模式顯示) -->
+                    <td v-if="tableDensity === 'detail'" class="py-2.5 px-2 font-sans whitespace-nowrap" @click.stop>
                       <div v-if="item.journal">
                         <div class="flex items-center space-x-1">
                           <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0"
@@ -1350,8 +1607,8 @@
                       <span v-else class="text-gray-500 text-[10px]">-</span>
                     </td>
 
-                    <!-- 產地原料採購 -->
-                    <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                    <!-- 產地原料採購 (詳細模式顯示) -->
+                    <td v-if="tableDensity === 'detail'" class="py-2.5 px-2 text-right whitespace-nowrap">
                       <div class="font-mono font-bold text-white text-xs">
                         {{ formatNumber(item.royal_raw_cost) }} 銀
                       </div>
@@ -1360,13 +1617,13 @@
                       </div>
                     </td>
 
-                    <!-- 皇家實質成本 (扣除 24.8% RRR) -->
+                    <!-- 皇家實質成本 (依實際城市 RRR 計算與顯示 #17) -->
                     <td class="py-2.5 px-2 text-right whitespace-nowrap">
                       <div class="font-bold text-amber-300 text-xs">
                         {{ formatNumber(getRoyalItemCost(item, costMode === 'focus')) }}
                       </div>
                       <div class="text-[9px] text-gray-400 font-sans">
-                        RRR: {{ costMode === 'focus' ? '47.9%' : '24.8%' }}
+                        RRR: {{ ((costMode === 'focus' ? (item.royal_rrr_focus || 0.479) : (item.royal_rrr_no_focus || 0.248)) * 100).toFixed(1) }}%
                       </div>
                     </td>
 
@@ -1380,7 +1637,7 @@
                           {{ getItemPrice(item) > 0 ? formatNumber(getItemPrice(item)) : '-' }}
                         </span>
                       </div>
-                      <div v-if="isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-sans flex items-center justify-end space-x-1 mt-0.5">
+                      <div v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-sans flex items-center justify-end space-x-1 mt-0.5">
                         <span class="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-normal">
                           {{ qualityBenchmark === 'history_7d' ? '7天均價' : (qualityBenchmark === 'compat_safe' && item.bubble_risk === 'high_risk' ? '防暴漲' : '週均保底') }}
                         </span>
@@ -1398,7 +1655,7 @@
                       <div v-else-if="item.bubble_risk && item.bubble_risk === 'high_risk'" class="text-[9px] text-rose-400 font-sans mt-0.5">
                         <span>⚠️ 暴漲 +{{ Math.round((item.bubble_ratio || 0) * 100) }}%</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 font-sans" v-else-if="item.common_7d_avg > 0">
+                      <div class="text-[10px] text-gray-400 font-sans" v-else-if="tableDensity === 'detail' && item.common_7d_avg > 0">
                         週均 {{ formatNumber(item.common_7d_avg) }}
                       </div>
                     </td>
@@ -1411,45 +1668,49 @@
                         </span>
                         <span class="text-[10px] block font-bold" :class="getRoyalItemProfit(item) > 0 ? 'text-emerald-500' : 'text-rose-500'">
                           ROI: {{ getRoyalItemRoi(item) }}%
-                          <span v-if="isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-normal ml-0.5">(均價預估)</span>
+                          <span v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-normal ml-0.5">(均價預估)</span>
                         </span>
                         <!-- 暴漲時顯示壓回均價後的預估淨利 -->
                         <span v-if="item.bubble_risk === 'high_risk' && !isItemPriceFromHistory(item)" 
                               class="text-[9px] block font-mono" 
                               :class="getWeeklyAvgProfit(item, true) > 0 ? 'text-amber-300' : 'text-rose-400'"
                               :title="`若此裝備售價被壓回一週均價 (${formatNumber(item.common_7d_avg)} 銀)，單件利潤預計為 ${formatNumber(getWeeklyAvgProfit(item, true))} 銀`">
-                          均價後: {{ getWeeklyAvgProfit(item, true) > 0 ? '+' : '' }}{{ formatNumber(getWeeklyAvgProfit(item, true)) }} ({{ getWeeklyAvgProfit(item, true) > 0 ? '穩賺' : '壓回即虧' }})
+                          均價後: {{ getWeeklyAvgProfit(item, true) > 0 ? '+' : '' }}{{ formatNumber(getWeeklyAvgProfit(item, true)) }}
                         </span>
                       </div>
                       <div v-else class="text-gray-500 text-[11px]">-</div>
                     </td>
 
-                    <!-- 批量利潤 (僅顯示批量利潤，並在旁新增黑市消化天數) -->
-                    <td class="py-2.5 px-2 text-right font-mono whitespace-nowrap min-w-[140px]"
-                        :title="`🎯 批量獲利 (${royalBatchQty}件 × 單件淨利 ${formatNumber(getRoyalItemProfit(item))}): ${getRoyalCustomBatchProfit(item) > 0 ? '+' : ''}${formatNumber(getRoyalCustomBatchProfit(item))} 銀\n⏳ 預估消化天數: 約 ${getRoyalDigestionDays(item)} 天 (黑市平均日銷量: ${Math.round(item.daily_avg_vol || 0)} 件/日)`">
-                      <div v-if="getRoyalCustomBatchProfit(item) !== 0">
-                        <div class="font-extrabold text-sm leading-tight" :class="getRoyalCustomBatchProfit(item) > 0 ? 'text-amber-400' : 'text-rose-400'">
-                          {{ getRoyalCustomBatchProfit(item) > 0 ? '+' : '' }}{{ formatNumber(getRoyalCustomBatchProfit(item)) }}
-                          <span class="text-[10px] text-gray-400 font-normal">({{ royalBatchQty }}件)</span>
-                        </div>
-                        <div class="mt-0.5 flex items-center justify-end space-x-1">
-                          <span class="text-[9px] px-1.5 py-0.2 rounded border font-sans font-medium" :class="getRoyalDigestionClass(item)">
-                            ⏳ 消化 ~{{ getRoyalDigestionDays(item) }}天
-                          </span>
-                        </div>
+                    <!-- 安全批量可實現 / 自訂批量 & 消化天數 (#3) -->
+                    <td class="py-2.5 px-2 text-right font-mono whitespace-nowrap min-w-[155px]"
+                        :title="`🛡️ 安全批量 (${getRoyalSafeBatchQty(item)}件): +${formatNumber(getRoyalBatchProfit(item))} 銀\n📦 自訂批量 (${royalBatchQty}件): ${getRoyalCustomBatchProfit(item) > 0 ? '+' : ''}${formatNumber(getRoyalCustomBatchProfit(item))} 銀\n⏳ 預估消化天數: 約 ${getRoyalDigestionDays(item)} 天 (黑市日銷 ${Math.round(item.daily_avg_vol || 0)} 件)`">
+                      <div v-if="getRoyalBatchProfit(item) > 0" class="font-extrabold text-sm leading-tight text-amber-400">
+                        +{{ formatNumber(getRoyalBatchProfit(item)) }}
+                        <span class="text-[10px] text-gray-400 font-normal">({{ getRoyalSafeBatchQty(item) }}件)</span>
                       </div>
-                      <span v-else-if="!item.daily_avg_vol" class="text-gray-500 text-[10px]">無近期交易</span>
-                      <span v-else class="text-gray-600">-</span>
+                      <div v-else class="text-gray-500 text-xs">
+                        0 <span class="text-[10px]">({{ getRoyalSafeBatchQty(item) }}件)</span>
+                      </div>
+                      <div class="mt-0.5 flex items-center justify-end space-x-1">
+                        <span v-if="tableDensity === 'detail' && getRoyalCustomBatchProfit(item) !== 0" class="text-[9px] text-gray-400">
+                          {{ royalBatchQty }}件:+{{ formatNumber(getRoyalCustomBatchProfit(item)) }}
+                        </span>
+                        <span class="text-[9px] px-1.5 py-0.2 rounded border font-sans font-medium" :class="getRoyalDigestionClass(item)">
+                          ⏳ {{ getRoyalDigestionDays(item) }}天
+                        </span>
+                      </div>
                     </td>
 
                     <!-- 快捷操作 -->
                     <td class="py-2.5 px-3 text-center whitespace-nowrap" @click.stop>
                       <div class="flex items-center justify-center space-x-1">
-                        <button @click="addToBatchFromRoyal(item, royalBatchQty)"
-                                class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold text-[11px] transition shadow flex items-center space-x-0.5"
-                                :title="`將自訂批量 (${royalBatchQty} 件) 加入批量清單`">
-                          <span>📋</span>
-                          <span>+批量({{ royalBatchQty }})</span>
+                        <button @click="addToBatchFromRoyal(item, getRoyalSafeBatchQty(item))"
+                                :disabled="getRoyalSafeBatchQty(item) <= 0"
+                                class="px-2 py-1 rounded font-extrabold text-[11px] transition shadow flex items-center space-x-0.5"
+                                :class="getRoyalSafeBatchQty(item) > 0 ? 'bg-amber-600 hover:bg-amber-500 text-black' : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'"
+                                :title="getRoyalSafeBatchQty(item) > 0 ? `加入皇家推薦安全批量 (${getRoyalSafeBatchQty(item)} 件)` : '產地目前現貨缺料 (0 件)'">
+                          <span>{{ getRoyalSafeBatchQty(item) > 0 ? '🛡️' : '⚠️' }}</span>
+                          <span>{{ getRoyalSafeBatchQty(item) > 0 ? `+${getRoyalSafeBatchQty(item)}` : '0件' }}</span>
                         </button>
                         <button @click="openFastLedger(item, item.qualities ? item.qualities[1] : { quality_name: '優良', eff_price: getItemPrice(item) })"
                                 class="px-2 py-1 rounded bg-albion-card hover:bg-albion-hover text-gray-300 hover:text-white border border-albion-border text-[11px] transition"
@@ -1560,17 +1821,35 @@
             </div>
           </div>
 
-          <!-- 分頁控制 -->
-          <div v-if="filteredRoyalEquipments.length > royalPageSize" class="bg-albion-card px-4 py-2 flex items-center justify-between border-t border-albion-border text-xs text-gray-400">
-            <span>顯示 {{ (royalCurrentPage - 1) * royalPageSize + 1 }} ~ {{ Math.min(royalCurrentPage * royalPageSize, filteredRoyalEquipments.length) }}，共 {{ filteredRoyalEquipments.length }} 項</span>
-            <div class="flex space-x-1">
-              <button @click="royalCurrentPage = Math.max(1, royalCurrentPage - 1)" :disabled="royalCurrentPage === 1"
-                      class="px-2 py-1 rounded bg-albion-panel disabled:opacity-40 border border-albion-border">上一頁</button>
+          <div v-if="filteredRoyalEquipments.length === 0" class="md:hidden text-center py-10 text-gray-400 text-xs">
+            無符合條件的皇家製造裝備。
+          </div>
+
+          <!-- 分頁控制 (#11 換頁捲回頂端 + 每頁筆數 + 跳頁) -->
+          <div v-if="filteredRoyalEquipments.length > 0" class="bg-albion-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-albion-border text-xs text-gray-400">
+            <div class="flex items-center space-x-2">
+              <span>顯示 {{ (royalCurrentPage - 1) * royalPageSize + 1 }} ~ {{ Math.min(royalCurrentPage * royalPageSize, filteredRoyalEquipments.length) }}，共 {{ filteredRoyalEquipments.length }} 項</span>
+              <select v-model.number="royalPageSize" class="px-1.5 py-0.5 bg-albion-panel border border-albion-border rounded text-gray-200 text-xs">
+                <option :value="20">20 筆/頁</option>
+                <option :value="40">40 筆/頁</option>
+                <option :value="80">80 筆/頁</option>
+                <option :value="100">100 筆/頁</option>
+              </select>
+            </div>
+            <div v-if="royalTotalPages > 1" class="flex items-center space-x-1">
+              <button @click="goToRoyalPage(royalCurrentPage - 1)" :disabled="royalCurrentPage === 1"
+                      class="px-2 py-1 rounded bg-albion-panel hover:bg-albion-hover disabled:opacity-40 border border-albion-border">上一頁</button>
               <span class="px-2 py-1 rounded bg-albion-panel font-bold text-white border border-albion-border">{{ royalCurrentPage }} / {{ royalTotalPages }}</span>
-              <button @click="royalCurrentPage = Math.min(royalTotalPages, royalCurrentPage + 1)" :disabled="royalCurrentPage === royalTotalPages"
-                      class="px-2 py-1 rounded bg-albion-panel disabled:opacity-40 border border-albion-border">下一頁</button>
+              <button @click="goToRoyalPage(royalCurrentPage + 1)" :disabled="royalCurrentPage === royalTotalPages"
+                      class="px-2 py-1 rounded bg-albion-panel hover:bg-albion-hover disabled:opacity-40 border border-albion-border">下一頁</button>
+              <input type="number" min="1" :max="royalTotalPages" v-model.number="royalPageInput"
+                     @keyup.enter="goToRoyalPage(royalPageInput)"
+                     class="w-12 px-1.5 py-1 bg-albion-panel border border-albion-border rounded text-center text-white font-mono">
+              <button @click="goToRoyalPage(royalPageInput)"
+                      class="px-2 py-1 rounded bg-amber-600/90 hover:bg-amber-500 text-black font-bold">跳轉</button>
             </div>
           </div>
+          </template>
 
         </div>
 
@@ -1646,7 +1925,7 @@
           <div class="text-4xl">📦</div>
           <div class="text-sm font-bold text-white">批量清單目前是空的</div>
           <p class="text-xs text-gray-400 max-w-md mx-auto">
-            請至「🎯 黑市製造利潤」雷達中，點擊任何想要打造的裝備右側【+10】按鈕或展開卡片中的【➕ 加入批量清單】，即可將裝備加入此清單進行材料彙整與採購試算！
+            請至「🎯 紅城製造利潤」或「🏰 皇家城市製造」分頁中，點擊任何想要打造的裝備右側【🛡️ +安全批量】按鈕或展開明細中的【🛡️ 加入安全批量】，即可將裝備加入此清單進行材料彙整與盤口吃單試算！
           </p>
           <button @click="currentTab = 'radar'" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-bold transition">
             前往黑市利潤雷達選品
@@ -2116,18 +2395,25 @@
             </div>
           </div>
 
-          <!-- 時效統計與超期提醒橫幅 -->
+          <!-- 時效統計與超期提醒橫幅 (#5 雙城新鮮度 + 紅城無資料分離標註) -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-albion-border/40 text-[11px]">
-            <div class="flex items-center space-x-2 font-mono">
-              <span class="text-gray-400">時效概況:</span>
-              <span class="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[10px]">
-                ⚡ 1天內新鮮: {{ materialsFreshCount }} 款
+            <div class="flex flex-wrap items-center gap-2 font-mono">
+              <span class="text-gray-400">雙城時效概況:</span>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[10px]"
+                    title="產地與紅城皆有近期更新報價">
+                ⚡ 雙城皆新鮮: {{ materialsFreshCount }} 款
+              </span>
+              <span class="px-1.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800 text-[10px]">
+                🏭 產地新鮮: {{ materialsRefiningFreshCount }} 款
+              </span>
+              <span v-if="materialsMissingCaerleonCount > 0" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 text-[10px]">
+                ❓ 紅城無報價: {{ materialsMissingCaerleonCount }} 款
               </span>
               <span v-if="materialsStaleCount > 0" class="px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800 text-[10px]">
                 ⚠️ 1-3天前: {{ materialsStaleCount }} 款
               </span>
-              <span v-if="materialsExpiredCount > 0" class="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[10px] font-bold animate-pulse">
-                🚨 >3天過期: {{ materialsExpiredCount }} 款
+              <span v-if="materialsExpiredCount > 0" class="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[10px] font-bold">
+                🚨 >3天/缺報價: {{ materialsExpiredCount }} 款
               </span>
             </div>
 
@@ -2172,10 +2458,13 @@
                     <span class="font-bold px-1.5 py-0.2 rounded text-[10px]" :class="getTierBadgeClass(m.tier)">T{{ m.tier }}</span>
                     <button @click.stop="copyTextWithFeedback(m.mat_name + ' T' + m.tier, '已複製材料名稱')" class="text-gray-400 hover:text-amber-300 text-[10px]" title="複製名稱">📋</button>
                   </div>
-                  <div v-if="m.price_diff > 0" class="text-[10px] text-emerald-400 font-bold mt-0.5">
-                    產地省 {{ formatNumber(m.price_diff) }} 銀 (-{{ m.price_diff_pct }}%)
+                  <div class="mt-1 space-y-0.5">
+                    <span class="inline-block text-[9px] px-1.5 py-0.2 rounded font-bold"
+                          :class="getMaterialSpreadStatus(m).badgeClass">
+                      {{ getMaterialSpreadStatus(m).label }}
+                    </span>
+                    <div class="text-[10px] text-gray-400 font-mono">{{ getMaterialSpreadStatus(m).detail }}</div>
                   </div>
-                  <div v-else class="text-[10px] text-gray-500 mt-0.5">價差不大</div>
                 </div>
                 <div class="text-right font-mono space-y-1">
                   <!-- 產地城行 -->
@@ -2199,7 +2488,7 @@
                     <span v-if="m.refining_updated_at"
                           class="text-[9px] px-1 py-0.2 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block leading-tight"
                           :class="getPriceAgeBadgeClass(formatMaterialAge(m.refining_updated_at).level)"
-                          :title="'產地報價記錄時間: ' + (m.refining_updated_at || '無')">
+                          :title="'產地報價時間: ' + (formatTaipeiDateTime(m.refining_updated_at) || m.refining_updated_at)">
                       {{ formatMaterialAge(m.refining_updated_at).badge }}
                     </span>
                     <span class="text-xs font-bold text-amber-300" :title="'產地城 (' + (m.refining_city_short || m.refining_city) + ') 售價'">
@@ -2233,7 +2522,7 @@
                     <span v-if="m.caerleon_updated_at"
                           class="text-[9px] px-1 py-0.2 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block leading-tight"
                           :class="getPriceAgeBadgeClass(formatMaterialAge(m.caerleon_updated_at).level)"
-                          :title="'紅城報價記錄時間: ' + (m.caerleon_updated_at || '無')">
+                          :title="'紅城報價時間: ' + (formatTaipeiDateTime(m.caerleon_updated_at) || m.caerleon_updated_at)">
                       {{ formatMaterialAge(m.caerleon_updated_at).badge }}
                     </span>
                     <span class="text-[10px] text-gray-400" title="紅城本地出售價">
@@ -2259,7 +2548,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
                   <div class="text-[11px] text-gray-400">總支出</div>
-                  <div class="text-xl font-bold text-rose-400 mt-0.5">-{{ formatNumber(ledgerSummary.total_expense) }}</div>
+                  <div class="text-xl font-bold text-rose-400 mt-0.5">{{ ledgerSummary.total_expense > 0 ? '-' : '' }}{{ formatNumber(ledgerSummary.total_expense) }}</div>
                 </div>
                 <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
                   <div class="text-[11px] text-gray-400">總收入</div>
@@ -2276,9 +2565,12 @@
       
               <!-- 表單 -->
               <div class="bg-albion-panel border border-albion-border rounded-lg p-3 space-y-2">
-                <div class="flex justify-between items-center text-xs">
-                  <span class="font-bold text-white">新增紀錄 (同步至 記帳.xlsx)</span>
-                  <a href="/api/export-excel" class="text-indigo-400 hover:underline">匯出 Excel</a>
+                <div class="flex flex-wrap justify-between items-center gap-2 text-xs">
+                  <span class="font-bold text-white">新增收支紀錄 (儲存於 SQLite，支援 Excel 匯出)</span>
+                  <div class="flex items-center space-x-3">
+                    <a href="/api/export-excel" class="text-indigo-400 hover:underline font-semibold" title="僅匯出記帳本收支明細為 Excel (.xlsx)">📊 僅匯出記帳本 Excel</a>
+                    <button type="button" @click="showBackupModal = true" class="text-amber-300 hover:underline font-semibold">💾 備份中心</button>
+                  </div>
                 </div>
       
                 <form @submit.prevent="submitLedger" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
@@ -2319,11 +2611,12 @@
                     <input type="number" min="1" v-model.number="newRecord.qty" required class="w-full px-2 py-1 bg-albion-card border border-albion-border rounded text-white">
                   </div>
                   <div>
-                    <label class="text-[10px] text-gray-400 block">單價</label>
-                    <input type="number" min="0" v-model.number="newRecord.price" required class="w-full px-2 py-1 bg-albion-card border border-albion-border rounded text-white">
+                    <label class="text-[10px] text-gray-400 block">單價 (銀幣)</label>
+                    <input type="number" min="1" v-model.number="newRecord.price" required class="w-full px-2 py-1 bg-albion-card border border-albion-border rounded text-white">
                   </div>
-                  <div class="col-span-2 sm:col-span-4 lg:col-span-7 text-gray-400 flex items-center">
-                    總計: <span class="font-bold text-white ml-2">{{ formatNumber(calcPreviewTotal) }}</span>
+                  <div class="col-span-2 sm:col-span-4 lg:col-span-7 text-gray-400 flex flex-wrap items-center gap-2">
+                    <span>總計: <span class="font-bold text-white ml-1">{{ formatNumber(calcPreviewTotal) }}</span></span>
+                    <span v-if="ledgerFormError" class="text-rose-400 font-bold text-[11px]">⚠️ {{ ledgerFormError }}</span>
                   </div>
                   <div>
                     <button type="submit" class="w-full py-1.5 px-3 rounded bg-indigo-600 hover:bg-indigo-500 font-bold text-white transition">新增</button>
@@ -2333,21 +2626,28 @@
       
               <!-- 列表 -->
               <div class="bg-albion-panel border border-albion-border rounded-lg overflow-hidden">
+                <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
                   <thead class="bg-albion-card border-b border-albion-border text-gray-400">
                     <tr>
-                      <th class="py-2 px-3">日期</th>
-                      <th class="py-2 px-2">收支</th>
-                      <th class="py-2 px-2">階級</th>
-                      <th class="py-2 px-3">項目名稱</th>
-                      <th class="py-2 px-2">品質</th>
-                      <th class="py-2 px-2 text-right">數量</th>
-                      <th class="py-2 px-2 text-right">單價</th>
-                      <th class="py-2 px-3 text-right">總計</th>
-                      <th class="py-2 px-2 text-center">操作</th>
+                      <th class="py-2 px-3 whitespace-nowrap">日期</th>
+                      <th class="py-2 px-2 whitespace-nowrap">收支</th>
+                      <th class="py-2 px-2 whitespace-nowrap">階級</th>
+                      <th class="py-2 px-3 whitespace-nowrap">項目名稱</th>
+                      <th class="py-2 px-2 whitespace-nowrap">品質</th>
+                      <th class="py-2 px-2 text-right whitespace-nowrap">數量</th>
+                      <th class="py-2 px-2 text-right whitespace-nowrap">單價</th>
+                      <th class="py-2 px-3 text-right whitespace-nowrap">總計</th>
+                      <th class="py-2 px-2 text-center whitespace-nowrap">操作</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-albion-border/40 font-mono">
+                    <tr v-if="ledgerRecords.length === 0">
+                      <td colspan="9" class="py-10 text-center font-sans text-gray-400 space-y-2">
+                        <div class="text-2xl">📔</div>
+                        <div>尚無交易收支紀錄。可使用上方表單新增，或從「紅城製造 / 皇家城市 / 批量清單」一鍵入帳。</div>
+                      </td>
+                    </tr>
                     <tr v-for="r in ledgerRecords" :key="r.id" class="hover:bg-albion-hover">
                       <td class="py-2 px-3 text-gray-400">{{ r.date }}</td>
                       <td class="py-2 px-2 font-sans font-bold" :class="r.type === '收入' ? 'text-emerald-400' : 'text-rose-400'">{{ r.type }}</td>
@@ -2365,6 +2665,7 @@
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
       
             </div>
@@ -2373,82 +2674,29 @@
       <!-- ================= 5. 專精配置 TAB ================= -->
       <div v-show="currentTab === 'specs'" class="space-y-4">
 
-        <!-- 🔮 紅城符石收單成本配置 (T4 / T5 / T6) -->
-        <div class="bg-gradient-to-r from-amber-950/40 via-albion-panel to-albion-card border border-amber-500/40 rounded-lg p-3.5 space-y-2 text-xs shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2">
-            <div class="flex items-center space-x-2">
-              <span class="text-base">🔮</span>
-              <div>
-                <span class="font-bold text-amber-300 text-sm">紅城 .1 符石收單成本 (掛單附魔製程)</span>
-                <span class="text-gray-400 text-[11px] ml-2">預設以 AODP 紅城最高買單價 (Buy Order) 自動比價；填入數字可手動鎖定單價</span>
-              </div>
-            </div>
-            <button @click="resetRunePrices" class="px-2.5 py-1 rounded bg-albion-card hover:bg-albion-hover text-amber-300 border border-amber-500/40 text-[11px] font-bold transition">
-              🔄 重設為 API 行情
-            </button>
+        <!-- 🔮 紅城符石單一入口導引 (#19 統一設定入口，避免重複維護兩份表單) -->
+        <div class="bg-albion-panel border border-amber-500/40 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center space-x-2">
+            <span>🔮</span>
+            <span class="text-amber-300 font-bold">紅城 .1 符石收單成本 (T4~T8) 已整合至「⚙️ 設定」</span>
+            <span class="text-gray-400 font-mono hidden md:inline">
+              目前實效: T4={{ getEffectiveRunePrice('T4') }} / T5={{ getEffectiveRunePrice('T5') }} / T6={{ getEffectiveRunePrice('T6') }} / T7={{ getEffectiveRunePrice('T7') }} / T8={{ getEffectiveRunePrice('T8') }} 銀
+            </span>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
-            <div class="p-2.5 rounded bg-albion-panel/80 border border-sky-800/40 flex items-center justify-between">
-              <div>
-                <span class="font-bold text-sky-300">T4 符石</span>
-                <div class="text-[10px] text-gray-400 mt-0.5">API: {{ runePrices.T4?.api_buy || 13 }} | 實效: {{ getEffectiveRunePrice('T4') }} 銀</div>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <input type="number" min="1" step="1" v-model.number="customRunePrices.T4" placeholder="自動API"
-                       @change="saveCustomRunePrices"
-                       class="w-20 p-1.5 bg-albion-card border border-sky-600/40 rounded text-sky-200 text-right font-mono font-bold text-xs">
-                <span class="text-gray-400 text-xs">銀</span>
-              </div>
-            </div>
-            <div class="p-2.5 rounded bg-albion-panel/80 border border-red-800/40 flex items-center justify-between">
-              <div>
-                <span class="font-bold text-red-300">T5 符石</span>
-                <div class="text-[10px] text-gray-400 mt-0.5">API: {{ runePrices.T5?.api_buy || 48 }} | 實效: {{ getEffectiveRunePrice('T5') }} 銀</div>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <input type="number" min="1" step="1" v-model.number="customRunePrices.T5" placeholder="自動API"
-                       @change="saveCustomRunePrices"
-                       class="w-20 p-1.5 bg-albion-card border border-red-600/40 rounded text-red-200 text-right font-mono font-bold text-xs">
-                <span class="text-gray-400 text-xs">銀</span>
-              </div>
-            </div>
-            <div class="p-2.5 rounded bg-albion-panel/80 border border-amber-800/40 flex items-center justify-between">
-              <div>
-                <span class="font-bold text-amber-300">T6 符石</span>
-                <div class="text-[10px] text-gray-400 mt-0.5">API: {{ runePrices.T6?.api_buy || 308 }} | 實效: {{ getEffectiveRunePrice('T6') }} 銀</div>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <input type="number" min="1" step="1" v-model.number="customRunePrices.T6" placeholder="自動API"
-                       @change="saveCustomRunePrices"
-                       class="w-20 p-1.5 bg-albion-card border border-amber-600/40 rounded text-amber-200 text-right font-mono font-bold text-xs">
-                <span class="text-gray-400 text-xs">銀</span>
-              </div>
-            </div>
-            <div class="p-2.5 rounded bg-albion-panel/80 border border-purple-800/40 flex items-center justify-between">
-              <div>
-                <span class="font-bold text-purple-300">T7 符石</span>
-                <div class="text-[10px] text-gray-400 mt-0.5">API: {{ runePrices.T7?.api_buy || 1500 }} | 實效: {{ getEffectiveRunePrice('T7') }} 銀</div>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <input type="number" min="1" step="1" v-model.number="customRunePrices.T7" placeholder="自動API"
-                       @change="saveCustomRunePrices"
-                       class="w-20 p-1.5 bg-albion-card border border-purple-600/40 rounded text-purple-200 text-right font-mono font-bold text-xs">
-                <span class="text-gray-400 text-xs">銀</span>
-              </div>
-            </div>
-            <div class="p-2.5 rounded bg-albion-panel/80 border border-yellow-700/40 flex items-center justify-between">
-              <div>
-                <span class="font-bold text-yellow-300">T8 符石</span>
-                <div class="text-[10px] text-gray-400 mt-0.5">API: {{ runePrices.T8?.api_buy || 6000 }} | 實效: {{ getEffectiveRunePrice('T8') }} 銀</div>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <input type="number" min="1" step="1" v-model.number="customRunePrices.T8" placeholder="自動API"
-                       @change="saveCustomRunePrices"
-                       class="w-20 p-1.5 bg-albion-card border border-yellow-500/40 rounded text-yellow-200 text-right font-mono font-bold text-xs">
-                <span class="text-gray-400 text-xs">銀</span>
-              </div>
-            </div>
+          <button @click="showSettingsModal = true" class="px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/50 font-bold transition whitespace-nowrap">
+            ⚙️ 前往設定調整符石價
+          </button>
+        </div>
+
+        <!-- 💡 新手全 100 滿級高估提醒 (#22) -->
+        <div v-if="isDefaultAllMaxSpecs" class="bg-amber-950/35 border border-amber-500/50 rounded-lg px-3.5 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <span class="text-base">💡</span>
+            <span>目前預設所有專精為 <b>100 滿級</b>；若您尚未滿級，品質期望售價與專注效率會被高估。請先填入實際等級，或一鍵「🧹 全設為 0」後再調整主力裝備！</span>
           </div>
+          <button @click="setAllSpecs(0)" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold text-[11px] shrink-0">
+            🧹 新手全設為 0
+          </button>
         </div>
 
         <!-- 頂部說明與快捷操作欄 -->
@@ -2459,30 +2707,25 @@
               <div>
                 <div class="text-sm font-bold text-white tracking-wide">命運星盤裝備專精配置 (Destiny Board Crafting Specs)</div>
                 <div class="text-[11px] text-gray-400">
-                  登入您在遊戲中每個武器防具的<b>內圈母節點 (Mastery 0~100)</b> 與 <b>單品外圈專精 (Spec 0~100)</b>。雷達將以每件裝備真實的專精等級，為您精確演算多重擲骰品質機率與批量期望售價！
+                  預設已收合各武器子類；點擊標題列展開調整<b>內圈母節點 (Mastery)</b>與<b>單品外圈專精 (Spec)</b>。
                 </div>
               </div>
             </div>
 
             <!-- 全域快捷按鈕 -->
-            <div class="flex items-center space-x-2">
-              <button @click="exportAppSettings"
-                      class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold transition flex items-center space-x-1 shadow"
-                      title="匯出專精與記帳本為 JSON 備份檔">
-                <span>📤 備份設定</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button @click="showBackupModal = true"
+                      class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold transition flex items-center space-x-1 shadow">
+                <span>💾 備份中心</span>
               </button>
-              <label class="px-3 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-amber-300 border border-amber-500/50 font-bold transition cursor-pointer flex items-center space-x-1 shadow"
-                     title="匯入先前備份之 JSON 設定檔">
-                <span>📥 匯入設定</span>
-                <input type="file" accept=".json" class="hidden" @change="importAppSettings">
-              </label>
               <button @click="manualSaveSpecs"
-                      class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center space-x-1 shadow">
-                <span>💾 儲存專精至檔案</span>
+                      class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center space-x-1 shadow"
+                      title="立即將目前專精與本金設定同步寫入伺服器 data/specs.json">
+                <span>☁️ 同步至伺服器</span>
               </button>
               <button @click="setAllSpecs(100)"
                       class="px-3 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold transition flex items-center space-x-1 shadow">
-                <span>🚀 全設為 100 滿級</span>
+                <span>🚀 全設為 100</span>
               </button>
               <button @click="setAllSpecs(0)"
                       class="px-2.5 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border transition">
@@ -2491,16 +2734,25 @@
             </div>
           </div>
 
-          <!-- 子類篩選與搜尋列 -->
+          <!-- 子類篩選、展開控制與搜尋列 (#16, #22) -->
           <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-            <div class="flex flex-wrap gap-1.5">
-              <button v-for="cat in ['全品項', '獵人小屋', '戰士工坊', '法師之塔']" 
-                      :key="cat"
-                      @click="specsCategoryFilter = cat"
-                      :class="specsCategoryFilter === cat ? 'bg-purple-600 text-white font-bold shadow' : 'bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border'"
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button v-for="cat in [{label:'全品項', value:'all'}, {label:'🏹 獵人小屋', value:'獵人小屋'}, {label:'⚔️ 戰士鐵匠鋪', value:'戰士鐵匠鋪'}, {label:'🔮 法師之塔', value:'法師之塔'}, {label:'🎒 冒險者配件', value:'工匠'}]" 
+                      :key="cat.value"
+                      @click="specsWorkshop = cat.value"
+                      :class="specsWorkshop === cat.value ? 'bg-purple-600 text-white font-bold shadow' : 'bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border'"
                       class="px-2.5 py-1 rounded transition">
-                {{ cat }}
+                {{ cat.label }}
               </button>
+
+              <button @click="onlyNotMaxSpecs = !onlyNotMaxSpecs"
+                      :class="onlyNotMaxSpecs ? 'bg-amber-500 text-black font-bold shadow' : 'bg-albion-card hover:bg-albion-hover text-amber-300 border border-amber-500/40'"
+                      class="px-2.5 py-1 rounded transition ml-1">
+                只看未滿級 (&lt;100)
+              </button>
+
+              <button @click="expandAllSpecGroups" class="px-2 py-1 rounded bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border">全部展開</button>
+              <button @click="collapseAllSpecGroups" class="px-2 py-1 rounded bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border">全部收合</button>
             </div>
 
             <div class="w-full sm:w-64">
@@ -2511,23 +2763,28 @@
           </div>
         </div>
 
-        <!-- 專精分組列表 (依子類別分組) -->
-        <div class="space-y-4">
+        <!-- 專精分組列表 (預設收合，點擊展開 #22) -->
+        <div class="space-y-3">
+          <div v-if="groupedDefinitions.length === 0" class="bg-albion-panel border border-albion-border rounded-lg p-8 text-center text-xs text-gray-400">
+            沒有符合篩選條件的專精項目（若開啟「只看未滿級」，代表篩選範圍內皆已設為 100 滿級）。
+          </div>
           <div v-for="grp in groupedDefinitions" :key="grp.cat + '_' + grp.subcat"
-               class="bg-albion-panel border border-albion-border rounded-lg overflow-hidden space-y-2.5 p-3.5 shadow-sm">
+               class="bg-albion-panel border border-albion-border rounded-lg overflow-hidden p-3 shadow-sm">
             
             <!-- 子類標題與母節點 (內圈) 控制列 -->
-            <div class="flex flex-wrap items-center justify-between gap-3 bg-albion-card/80 p-2.5 rounded border border-albion-border">
+            <div @click="toggleSpecGroup(grp.key)"
+                 class="flex flex-wrap items-center justify-between gap-3 bg-albion-card/80 hover:bg-albion-hover p-2.5 rounded border border-albion-border cursor-pointer transition">
               <div class="flex items-center space-x-2">
-                <span class="text-base font-bold text-white">{{ grp.subcat }}類</span>
+                <span class="text-xs text-purple-300 font-mono w-4">{{ isSpecGroupExpanded(grp.key) ? '▼' : '▶' }}</span>
+                <span class="text-sm sm:text-base font-bold text-white">{{ grp.subcat }}類</span>
                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 font-mono">{{ grp.cat }}</span>
-                <span class="text-[11px] text-gray-400">({{ grp.items.length }} 款武器/防具)</span>
+                <span class="text-[11px] text-gray-400">({{ grp.items.length }} 款)</span>
               </div>
 
               <!-- 內圈母節點 Slider & Input -->
-              <div class="flex flex-wrap items-center gap-3">
+              <div class="flex flex-wrap items-center gap-3" @click.stop>
                 <div class="flex items-center space-x-2">
-                  <span class="text-gray-300 font-semibold text-xs">內圈母節點 (Mastery):</span>
+                  <span class="text-gray-300 font-semibold text-xs">內圈母節點:</span>
                   <input type="range" min="0" max="100" 
                          :value="getMasterySpec(grp.subcat)" 
                          @input="setMasterySpec(grp.subcat, $event.target.value)"
@@ -2541,13 +2798,13 @@
 
                 <button @click="setSubcatSpecs(grp.subcat, 100)"
                         class="px-2 py-0.5 rounded bg-albion-panel hover:bg-albion-hover text-purple-300 border border-purple-500/40 text-[11px] transition">
-                  此類外圈全設 100
+                  全設 100
                 </button>
               </div>
             </div>
 
-            <!-- 單品外圈專精卡片網格 -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+            <!-- 單品外圈專精卡片網格 (折疊時不渲染 DOM) -->
+            <div v-if="isSpecGroupExpanded(grp.key)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2.5">
               <div v-for="eq in grp.items" :key="eq.id"
                    class="bg-albion-card p-3 rounded border border-albion-border/70 hover:border-purple-500/40 transition space-y-2">
                 
@@ -2633,13 +2890,14 @@
               </p>
             </div>
 
-            <!-- 本金設定與淨利試算小卡 + 雲端備份還原 -->
+            <!-- 本金設定與淨利試算小卡 + 統一備份中心 (#12, #20) -->
             <div class="flex flex-wrap items-center gap-3">
-              <div class="flex items-center space-x-4 bg-albion-card/80 border border-albion-border/80 rounded-lg p-2.5 text-xs shadow-sm">
+              <div class="flex flex-wrap items-start gap-4 bg-albion-card/80 border border-albion-border/80 rounded-lg p-2.5 text-xs shadow-sm">
                 <div>
                   <div class="text-[10px] text-gray-400">初始本金 (銀幣)</div>
-                  <input v-model.number="userBaseCapital" type="number" step="1000000"
-                         class="w-28 bg-albion-dark border border-albion-border rounded px-2 py-1 text-white font-mono font-bold text-xs mt-0.5 focus:border-amber-500 focus:outline-none">
+                  <input v-model.number="userBaseCapital" type="number" min="0" step="1000000"
+                         class="w-32 bg-albion-dark border border-albion-border rounded px-2 py-1 text-white font-mono font-bold text-xs mt-0.5 focus:border-amber-500 focus:outline-none">
+                  <div class="text-[10px] text-gray-400 font-mono mt-0.5">{{ formatNumber(userBaseCapital) }} 銀 ({{ formatSilverShort(userBaseCapital) }})</div>
                 </div>
                 <div>
                   <div class="text-[10px] text-gray-400">記帳累積淨利</div>
@@ -2650,37 +2908,32 @@
                 <div>
                   <div class="text-[10px] text-gray-400">當前總資產估算</div>
                   <div class="font-mono font-extrabold text-amber-400 text-sm mt-1">
-                    {{ formatNumber(currentTotalCapital) }} 銀
+                    {{ formatNumber(currentTotalCapital) }} 銀 <span class="text-[11px] font-normal text-amber-300/80">({{ formatSilverShort(currentTotalCapital) }})</span>
                   </div>
                 </div>
               </div>
 
-              <!-- 雲端與本地備份還原 -->
-              <div class="flex flex-col sm:flex-row items-center gap-1.5 text-xs">
-                <button @click="exportAppSettings" class="px-3 py-2 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold text-xs transition shadow flex items-center space-x-1" title="下載專精、本金與記帳數據備份 (JSON 檔)">
-                  <span>📤 備份設定</span>
-                </button>
-                <label class="px-3 py-2 rounded bg-albion-card hover:bg-albion-panel border border-amber-500/50 text-amber-300 font-bold text-xs transition cursor-pointer flex items-center space-x-1 shadow" title="匯入備份之 JSON 設定檔">
-                  <span>📥 匯入設定</span>
-                  <input type="file" accept=".json" class="hidden" @change="importAppSettings">
-                </label>
-              </div>
+              <!-- 統一備份中心按鈕 -->
+              <button @click="showBackupModal = true"
+                      class="px-3 py-2 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold text-xs transition shadow flex items-center space-x-1 whitespace-nowrap">
+                <span>💾 開啟備份中心</span>
+              </button>
             </div>
           </div>
 
-          <!-- 猛獁進度條與里程碑 -->
-          <div class="mt-5 space-y-2">
-            <div class="flex justify-between items-end text-xs">
-              <div class="flex items-center space-x-2">
+          <!-- 猛獁進度條與里程碑 (#12 窄螢幕排版與金額縮寫 + 清除殘餘孤立單引號) -->
+          <div class="mt-5 space-y-2.5">
+            <div class="flex flex-wrap justify-between items-end gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span class="text-gray-300">猛獁達成進度：</span>
-                <span class="text-lg font-extrabold text-amber-400 font-mono">{{ mammothProgressPct }}%</span>
-                <span class="text-gray-400 text-[11px]">(距離目標尚差 {{ formatNumber(Math.max(0, mammothTarget - currentTotalCapital)) }} 銀幣)</span>
+                <span class="text-lg font-extrabold text-amber-400 font-mono whitespace-nowrap">{{ mammothProgressPct }}%</span>
+                <span class="text-gray-400 text-[11px] whitespace-nowrap">(距離目標尚差 {{ formatNumber(Math.max(0, mammothTarget - currentTotalCapital)) }} 銀)</span>
               </div>
-              <div class="text-[11px] text-gray-400 flex items-center space-x-1">
-                <span>目標：</span>
-                <input v-model.number="mammothTarget" type="number" step="10000000"
-                       class="w-28 bg-albion-dark border border-albion-border rounded px-2 py-0.5 text-amber-300 font-mono font-bold text-right text-xs focus:border-amber-500 focus:outline-none">
-                <span>銀幣 (運載猛獁)</span>
+              <div class="text-[11px] text-gray-400 flex flex-wrap items-center gap-1.5">
+                <span class="whitespace-nowrap">目標：</span>
+                <input v-model.number="mammothTarget" type="number" min="1000000" step="10000000"
+                       class="w-32 bg-albion-dark border border-albion-border rounded px-2 py-0.5 text-amber-300 font-mono font-bold text-right text-xs focus:border-amber-500 focus:outline-none">
+                <span class="font-mono text-amber-300/80 whitespace-nowrap">{{ formatSilverShort(mammothTarget) }} 銀 (運載猛獁)</span>
               </div>
             </div>
 
@@ -2691,23 +2944,24 @@
             </div>
 
             <!-- 階段里程碑小標籤 (360M 市價模型) -->
-            <div class="grid grid-cols-5 text-[11px] text-center pt-1 font-mono">
-              <div :class="currentTotalCapital >= 20000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
-                🚩 20M 起點
+            <div class="grid grid-cols-5 gap-1 text-[10px] sm:text-[11px] text-center pt-1 font-mono">
+              <div class="whitespace-nowrap" :class="currentTotalCapital >= 20000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
+                🚩 20M
               </div>
-              <div :class="currentTotalCapital >= 50000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
-                🥉 50M 階段 I
+              <div class="whitespace-nowrap" :class="currentTotalCapital >= 50000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
+                🥉 50M
               </div>
-              <div :class="currentTotalCapital >= 120000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
-                🥈 120M 階段 II
+              <div class="whitespace-nowrap" :class="currentTotalCapital >= 120000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
+                🥈 120M
               </div>
-              <div :class="currentTotalCapital >= 240000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
-                🥇 240M 階段 III
+              <div class="whitespace-nowrap" :class="currentTotalCapital >= 240000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
+                🥇 240M
               </div>
-              <div :class="currentTotalCapital >= 360000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
-                🦣 360M 提車！💀
+              <div class="whitespace-nowrap" :class="currentTotalCapital >= 360000000 ? 'text-amber-300 font-bold' : 'text-gray-500'">
+                🦣 360M 提車
               </div>
-            </div>'          </div>
+            </div>
+          </div>
         </div>
 
         <!-- 每日作戰任務清單 (Daily Missions SOP) -->
@@ -2773,8 +3027,8 @@
     </main>
 
 
-    <!-- 🔍 市場吃單深度盤口 Modal -->
-    <div v-if="showDepthModal && selectedDepthMat" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <!-- 🔍 市場吃單深度盤口 Modal (點擊背景或 Esc 可關閉) -->
+    <div v-if="showDepthModal && selectedDepthMat" @click.self="showDepthModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div class="bg-albion-panel border border-albion-border rounded-xl max-w-xl w-full p-5 space-y-4 text-xs shadow-2xl flex flex-col max-h-[85vh]">
         <!-- 標題與關閉 -->
         <div class="flex justify-between items-center pb-3 border-b border-albion-border">
@@ -2951,141 +3205,243 @@
       </div>
     </div>
 
-    <!-- 設定 Modal -->
-    <div v-if="showSettingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div class="bg-albion-panel border border-albion-border rounded-lg max-w-sm w-full p-4 space-y-3 text-xs">
-        <div class="flex justify-between items-center pb-2 border-b border-albion-border">
-          <span class="font-bold text-white text-sm">設定</span>
-          <button @click="showSettingsModal = false" class="text-gray-400 hover:text-white">✕</button>
+    <!-- 設定 Modal (#10 固定 header/footer + 獨立捲動內容 + 點擊背景/Esc 關閉 + T4~T8 符石清楚標示) -->
+    <div v-if="showSettingsModal" @click.self="showSettingsModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+      <div class="bg-albion-panel border border-albion-border rounded-xl max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden text-xs shadow-2xl">
+        <div class="flex justify-between items-center px-4 py-3 border-b border-albion-border bg-albion-card shrink-0">
+          <span class="font-bold text-white text-sm">⚙️ 全站計算與參數設定</span>
+          <button @click="showSettingsModal = false" class="text-gray-400 hover:text-white text-base leading-none p-1">✕</button>
         </div>
 
-        <div>
-          <label class="block text-gray-400 mb-1">伺服器</label>
-          <select v-model="settingsForm.server" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white">
-            <option value="east">亞洲服 (East - Singapore)</option>
-            <option value="west">美洲服 (West - Washington)</option>
-            <option value="europe">歐洲服 (Europe - Amsterdam)</option>
-          </select>
+        <div class="p-4 space-y-3 overflow-y-auto flex-1">
+          <div>
+            <label class="block text-gray-400 mb-1">伺服器</label>
+            <select v-model="settingsForm.server" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white">
+              <option value="east">亞洲服 (East - Singapore)</option>
+              <option value="west">美洲服 (West - Washington)</option>
+              <option value="europe">歐洲服 (Europe - Amsterdam)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-gray-400 mb-1">無專注返還率 (預設 15.2%)</label>
+              <input type="number" step="0.1" min="0" max="90" v-model.number="settingsForm.rrrNoFocusPct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+            </div>
+            <div>
+              <label class="block text-gray-400 mb-1">專注返還率 (預設 47.9%)</label>
+              <input type="number" step="0.1" min="0" max="90" v-model.number="settingsForm.rrrFocusPct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-gray-400 mb-1">黑市即時稅 (預設 4.0%)</label>
+              <input type="number" step="0.1" min="0" max="30" v-model.number="instantTaxPct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+            </div>
+            <div>
+              <label class="block text-gray-400 mb-1">黑市掛單費 (預設 2.5%)</label>
+              <input type="number" step="0.1" min="0" max="20" v-model.number="orderFeePct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+            </div>
+          </div>
+          <span class="text-[10px] text-gray-400 block -mt-1">掛單實效總稅費 = {{ ((instantTaxPct || 4.0) + (orderFeePct || 2.5)).toFixed(1) }}%</span>
+
+          <div>
+            <label class="block text-gray-400 mb-1">日誌補貼模式</label>
+            <select v-model="journalSubsidyMode" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white">
+              <option value="laborer">🏝️ 紅城島工人模式 (產出木/皮/鐵/布精煉資源)</option>
+              <option value="sell">💰 日誌市場直售模式 (滿/空日誌差價現金折抵)</option>
+              <option value="off">❌ 停用日誌補貼 (純裝備售價利潤)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-gray-400 mb-1">城市工坊店稅 (營養使用費)</label>
+            <div class="flex items-center space-x-2">
+              <input type="number" step="100" min="0" v-model.number="stationFeeRate" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+              <span class="text-gray-400 text-xs">銀 / 100營養</span>
+            </div>
+            <label class="inline-flex items-center space-x-1.5 mt-1 cursor-pointer">
+              <input type="checkbox" v-model="enableStationFee" class="rounded bg-albion-card text-indigo-600 focus:ring-0">
+              <span class="text-gray-300">淨利計算扣除工坊店稅</span>
+            </label>
+          </div>
+
+          <div>
+            <label class="block text-gray-400 mb-1">🛡️ 安全批量單品上限封頂 (預設 50 件)</label>
+            <div class="flex items-center space-x-2">
+              <input type="number" step="5" min="0" max="500" v-model.number="safeBatchCap" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+              <span class="text-gray-400 text-xs">件 (填 0 為不限)</span>
+            </div>
+            <span class="text-[10px] text-gray-500 mt-0.5 block">防止高銷量裝備（如背包、火炬）產生幾百上千件不切實際的安全批量</span>
+          </div>
+
+          <div>
+            <label class="block text-gray-400 mb-1">📦 皇家製造快捷批量數量 (預設 100 件)</label>
+            <div class="flex items-center space-x-2">
+              <input type="number" step="10" min="1" max="10000" v-model.number="royalBatchQty" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+              <span class="text-gray-400 text-xs">件 / 次</span>
+            </div>
+            <span class="text-[10px] text-gray-500 mt-0.5 block">連動皇家城市製造分頁之自訂批量欄與批量試算</span>
+          </div>
+
+          <div>
+            <label class="block text-gray-400 mb-1">⚠️ 暴漲風險警示門檻 (高於週均價)</label>
+            <div class="flex items-center space-x-2">
+              <input type="number" step="5" min="10" max="100" v-model.number="bubbleThresholdPct" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
+              <span class="text-gray-400 text-xs">% (預設 +35%)</span>
+            </div>
+            <span class="text-[10px] text-gray-500 mt-0.5 block">即時買單超出此比例時標註暴漲警示，防範做完被壓回均價賠錢</span>
+          </div>
+
+          <!-- 紅城符石收單成本 (唯一設定入口 #19) -->
+          <div class="border-t border-albion-border/60 pt-2.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-amber-300">🔮 紅城符石收單成本 (T4~T8 同套買單公式)</span>
+              <button @click="resetRunePrices" class="text-[10px] text-gray-400 hover:text-white underline">重設為 API 行情</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+              <div>
+                <label class="block text-gray-400 text-[10px] mb-0.5 font-bold">T4 符石</label>
+                <input type="number" min="1" step="1" v-model.number="customRunePrices.T4" :placeholder="`API: ${runePrices.T4?.api_buy || 13}`"
+                       @change="saveCustomRunePrices"
+                       class="w-full p-1 bg-albion-card border border-albion-border rounded text-white text-center font-mono text-xs font-bold">
+                <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T4') }} 銀</span>
+              </div>
+              <div>
+                <label class="block text-gray-400 text-[10px] mb-0.5 font-bold">T5 符石</label>
+                <input type="number" min="1" step="1" v-model.number="customRunePrices.T5" :placeholder="`API: ${runePrices.T5?.api_buy || 48}`"
+                       @change="saveCustomRunePrices"
+                       class="w-full p-1 bg-albion-card border border-albion-border rounded text-white text-center font-mono text-xs font-bold">
+                <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T5') }} 銀</span>
+              </div>
+              <div>
+                <label class="block text-gray-400 text-[10px] mb-0.5 font-bold">T6 符石</label>
+                <input type="number" min="1" step="1" v-model.number="customRunePrices.T6" :placeholder="`API: ${runePrices.T6?.api_buy || 308}`"
+                       @change="saveCustomRunePrices"
+                       class="w-full p-1 bg-albion-card border border-albion-border rounded text-white text-center font-mono text-xs font-bold">
+                <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T6') }} 銀</span>
+              </div>
+              <div>
+                <label class="block text-purple-300 text-[10px] mb-0.5 font-bold">T7 符石</label>
+                <input type="number" min="1" step="1" v-model.number="customRunePrices.T7" :placeholder="`API: ${runePrices.T7?.api_buy || 1500}`"
+                       @change="saveCustomRunePrices"
+                       class="w-full p-1 bg-albion-card border border-purple-800/60 rounded text-purple-200 text-center font-mono text-xs font-bold">
+                <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T7') }} 銀</span>
+              </div>
+              <div>
+                <label class="block text-yellow-300 text-[10px] mb-0.5 font-bold">T8 符石</label>
+                <input type="number" min="1" step="1" v-model.number="customRunePrices.T8" :placeholder="`API: ${runePrices.T8?.api_buy || 6000}`"
+                       @change="saveCustomRunePrices"
+                       class="w-full p-1 bg-albion-card border border-yellow-700/60 rounded text-yellow-200 text-center font-mono text-xs font-bold">
+                <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T8') }} 銀</span>
+              </div>
+            </div>
+            <span class="text-[10px] text-gray-400 block leading-relaxed">
+              T4~T8 一律直接採用 AODP 紅城最高收單買價 (<code class="text-amber-300">buy_price_max</code>)，不額外加計滑價；若 API 暫缺買單則套用安全預估價，填入數字可手動鎖價。
+            </span>
+          </div>
         </div>
 
-        <div>
-          <label class="block text-gray-400 mb-1">無專注返還率 (預設 15.2%)</label>
-          <input type="number" step="0.1" v-model.number="settingsForm.rrrNoFocusPct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white">
+        <div class="flex space-x-2 px-4 py-3 border-t border-albion-border bg-albion-card shrink-0">
+          <button @click="showSettingsModal = false" class="w-1/2 py-1.5 rounded bg-albion-panel hover:bg-albion-hover text-gray-300 border border-albion-border">取消</button>
+          <button @click="saveSettings" class="w-1/2 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">儲存並重算</button>
         </div>
+      </div>
+    </div>
 
-        <div>
-          <label class="block text-gray-400 mb-1">專注返還率 (預設 47.9%)</label>
-          <input type="number" step="0.1" v-model.number="settingsForm.rrrFocusPct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white">
-        </div>
-
-        <div>
-          <label class="block text-gray-400 mb-1">黑市即時交易稅 (預設 4.0%)</label>
-          <input type="number" step="0.1" v-model.number="instantTaxPct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
-        </div>
-
-        <div>
-          <label class="block text-gray-400 mb-1">黑市批量掛單費 (預設 2.5%)</label>
-          <input type="number" step="0.1" v-model.number="orderFeePct" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
-          <span class="text-[10px] text-gray-500 mt-0.5 block">掛單實效總稅費 = {{ ((instantTaxPct || 4.0) + (orderFeePct || 2.5)).toFixed(1) }}% (4%特權稅 + 2.5%掛單費)</span>
-        </div>
-
-        <div>
-          <label class="block text-gray-400 mb-1">日誌補貼模式</label>
-          <select v-model="journalSubsidyMode" class="w-full p-1.5 bg-albion-card border border-albion-border rounded text-white">
-            <option value="laborer">🏝️ 紅城島工人模式 (產出木/皮/鐵/布精煉資源)</option>
-            <option value="sell">💰 日誌市場直售模式 (滿/空日誌差價現金折抵)</option>
-            <option value="off">❌ 停用日誌補貼 (純裝備售價利潤)</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-gray-400 mb-1">城市工坊店稅 (營養使用費)</label>
+    <!-- 📖 量化術語詞彙表 Modal (#23 點擊開啟，手機可讀，Esc/背景關閉) -->
+    <div v-if="showGlossaryModal" @click.self="showGlossaryModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+      <div class="bg-albion-panel border border-albion-border rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden text-xs shadow-2xl">
+        <div class="flex justify-between items-center px-4 py-3 border-b border-albion-border bg-albion-card shrink-0">
           <div class="flex items-center space-x-2">
-            <input type="number" step="100" v-model.number="stationFeeRate" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
-            <span class="text-gray-400 text-xs">銀 / 100營養</span>
+            <span class="text-base">📖</span>
+            <span class="font-bold text-white text-sm">量化指標與術語詞彙表 (Glossary)</span>
           </div>
-          <label class="inline-flex items-center space-x-1.5 mt-1 cursor-pointer">
-            <input type="checkbox" v-model="enableStationFee" class="rounded bg-albion-card text-indigo-600 focus:ring-0">
-            <span class="text-gray-300">淨利計算扣除工坊店稅</span>
-          </label>
+          <button @click="showGlossaryModal = false" class="text-gray-400 hover:text-white text-base leading-none p-1">✕</button>
         </div>
+        <div class="p-4 space-y-2.5 overflow-y-auto flex-1">
+          <div v-for="g in GLOSSARY_ITEMS" :key="g.key"
+               class="p-3 rounded-lg border transition space-y-1"
+               :class="activeGlossaryKey === g.key ? 'bg-indigo-950/50 border-indigo-500 ring-1 ring-indigo-400' : 'bg-albion-card/70 border-albion-border'">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-amber-300 text-sm">{{ g.title }}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-albion-panel text-sky-300 border border-albion-border shrink-0">{{ g.category }}</span>
+            </div>
+            <div class="text-white font-medium">{{ g.summary }}</div>
+            <div class="text-gray-400 leading-relaxed">{{ g.detail }}</div>
+          </div>
+        </div>
+        <div class="flex justify-end px-4 py-2.5 border-t border-albion-border bg-albion-card shrink-0">
+          <button @click="showGlossaryModal = false" class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">關閉</button>
+        </div>
+      </div>
+    </div>
 
-        <div>
-          <label class="block text-gray-400 mb-1">🛡️ 安全批量單品上限封頂 (預設 50 件)</label>
+    <!-- 💾 統一備份與匯出中心 Modal (#20 清楚區分 JSON 全系統 / Excel 記帳本 / 伺服器專精同步) -->
+    <div v-if="showBackupModal" @click.self="showBackupModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+      <div class="bg-albion-panel border border-albion-border rounded-xl max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden text-xs shadow-2xl">
+        <div class="flex justify-between items-center px-4 py-3 border-b border-albion-border bg-albion-card shrink-0">
           <div class="flex items-center space-x-2">
-            <input type="number" step="5" min="0" max="500" v-model.number="safeBatchCap" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
-            <span class="text-gray-400 text-xs">件 (填 0 為不限)</span>
+            <span class="text-base">💾</span>
+            <span class="font-bold text-white text-sm">系統備份、還原與匯出中心</span>
           </div>
-          <span class="text-[10px] text-gray-500 mt-0.5 block">防止高銷量裝備（如背包、火炬）產生幾百上千件不切實際的安全批量</span>
+          <button @click="showBackupModal = false" class="text-gray-400 hover:text-white text-base leading-none p-1">✕</button>
         </div>
 
-        <div>
-          <label class="block text-gray-400 mb-1">📦 皇家製造快捷批量數量 (預設 100 件)</label>
-          <div class="flex items-center space-x-2">
-            <input type="number" step="10" min="1" max="10000" v-model.number="royalBatchQty" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
-            <span class="text-gray-400 text-xs">件 / 次</span>
+        <div class="p-4 space-y-3 overflow-y-auto flex-1">
+          <!-- 1. 全系統 JSON 備份/還原 -->
+          <div class="p-3.5 rounded-lg bg-albion-card border border-amber-500/40 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-amber-300 text-sm">1. 全系統完整備份與還原 (JSON)</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-200 border border-amber-700/60">跨裝置搬家推薦</span>
+            </div>
+            <p class="text-gray-300 leading-relaxed">
+              包含：<b>專精等級 (Mastery/Spec)、本金與猛獁目標、每日任務、批量製造清單、所有記帳本收支紀錄</b>。
+            </p>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button @click="exportAppSettings" class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-black font-extrabold transition">
+                📤 下載完整備份 (.json)
+              </button>
+              <label class="px-3 py-1.5 rounded bg-albion-panel hover:bg-albion-hover text-amber-300 border border-amber-500/50 font-bold transition cursor-pointer">
+                <span>📥 匯入備份檔還原</span>
+                <input type="file" accept=".json" class="hidden" @change="importAppSettings">
+              </label>
+            </div>
           </div>
-          <span class="text-[10px] text-gray-500 mt-0.5 block">連動皇家城市製造分頁之「+批量」按鈕數量與「批量利潤」試算</span>
+
+          <!-- 2. 記帳本試算表匯出 (Excel) -->
+          <div class="p-3.5 rounded-lg bg-albion-card border border-emerald-500/30 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-emerald-300 text-sm">2. 記帳本收支明細匯出 (Excel .xlsx)</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">目前 {{ ledgerRecords.length }} 筆紀錄</span>
+            </div>
+            <p class="text-gray-400">
+              <b>僅匯出記帳本</b>收支明細試算表（不含專精與系統設定），適合用 Excel 進行對帳或長期封存。
+            </p>
+            <div>
+              <a href="/api/export-excel" class="inline-block px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
+                📊 匯出記帳本 (.xlsx)
+              </a>
+            </div>
+          </div>
+
+          <!-- 3. 伺服器專精設定檔同步 -->
+          <div class="p-3.5 rounded-lg bg-albion-card border border-purple-500/30 space-y-2">
+            <div class="font-bold text-purple-300 text-sm">3. 立即同步專精與本金至伺服器 (data/specs.json)</div>
+            <p class="text-gray-400">
+              平常修改專精會自動儲存；若需強制立即寫入後端設定檔以供其他分頁或裝置讀取，可手動觸發同步。
+            </p>
+            <div>
+              <button @click="manualSaveSpecs" class="px-3 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold transition">
+                ☁️ 立即寫入伺服器設定檔
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <label class="block text-gray-400 mb-1">⚠️ 暴漲風險警示門檻 (高於週均價)</label>
-          <div class="flex items-center space-x-2">
-            <input type="number" step="5" min="10" max="100" v-model.number="bubbleThresholdPct" class="w-2/3 p-1.5 bg-albion-card border border-albion-border rounded text-white font-mono">
-            <span class="text-gray-400 text-xs">% (預設 +35%)</span>
-          </div>
-          <span class="text-[10px] text-gray-500 mt-0.5 block">即時買單超出此比例時標註暴漲警示，防範做完被壓回均價賠錢</span>
-        </div>
-
-                <!-- 紅城符石收單成本 (掛單製程) -->
-        <div class="border-t border-albion-border/60 pt-2.5 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-amber-300">🔮 紅城符石收單成本 (掛單製程)</span>
-            <button @click="resetRunePrices" class="text-[10px] text-gray-400 hover:text-white underline">重設為 API 行情</button>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
-            <div>
-              <label class="block text-gray-400 text-[10px] mb-0.5 font-bold">T4 符石</label>
-              <input type="number" v-model.number="customRunePrices.T4" :placeholder="`API: ${runePrices.T4?.api_buy || 13}`"
-                     @change="saveCustomRunePrices"
-                     class="w-full p-1 bg-albion-card border border-albion-border rounded text-white text-center font-mono text-xs font-bold">
-              <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T4') }} 銀</span>
-            </div>
-            <div>
-              <label class="block text-gray-400 text-[10px] mb-0.5 font-bold">T5 符石</label>
-              <input type="number" v-model.number="customRunePrices.T5" :placeholder="`API: ${runePrices.T5?.api_buy || 48}`"
-                     @change="saveCustomRunePrices"
-                     class="w-full p-1 bg-albion-card border border-albion-border rounded text-white text-center font-mono text-xs font-bold">
-              <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T5') }} 銀</span>
-            </div>
-            <div>
-              <label class="block text-gray-400 text-[10px] mb-0.5 font-bold">T6 符石</label>
-              <input type="number" v-model.number="customRunePrices.T6" :placeholder="`API: ${runePrices.T6?.api_buy || 308}`"
-                     @change="saveCustomRunePrices"
-                     class="w-full p-1 bg-albion-card border border-albion-border rounded text-white text-center font-mono text-xs font-bold">
-              <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T6') }} 銀</span>
-            </div>
-            <div>
-              <label class="block text-purple-300 text-[10px] mb-0.5 font-bold">T7 符石</label>
-              <input type="number" v-model.number="customRunePrices.T7" :placeholder="`API: ${runePrices.T7?.api_buy || 1500}`"
-                     @change="saveCustomRunePrices"
-                     class="w-full p-1 bg-albion-card border border-purple-800/60 rounded text-purple-200 text-center font-mono text-xs font-bold">
-              <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T7') }} 銀</span>
-            </div>
-            <div>
-              <label class="block text-yellow-300 text-[10px] mb-0.5 font-bold">T8 符石</label>
-              <input type="number" v-model.number="customRunePrices.T8" :placeholder="`API: ${runePrices.T8?.api_buy || 6000}`"
-                     @change="saveCustomRunePrices"
-                     class="w-full p-1 bg-albion-card border border-yellow-700/60 rounded text-yellow-200 text-center font-mono text-xs font-bold">
-              <span class="text-[9px] text-gray-400 block mt-0.5">實效: {{ getEffectiveRunePrice('T8') }} 銀</span>
-            </div>
-          </div>
-          <span class="text-[10px] text-gray-500 block">留空自動採用 AODP 紅城掛單買價；自訂輸入即刻鎖價。</span>
-        </div>
-
-        <div class="flex space-x-2 pt-2 border-t border-albion-border">
-          <button @click="showSettingsModal = false" class="w-1/2 py-1.5 rounded bg-albion-card text-gray-300">取消</button>
-          <button @click="saveSettings" class="w-1/2 py-1.5 rounded bg-indigo-600 text-white font-bold">儲存</button>
+        <div class="flex justify-end px-4 py-2.5 border-t border-albion-border bg-albion-card shrink-0">
+          <button @click="showBackupModal = false" class="px-4 py-1.5 rounded bg-albion-panel hover:bg-albion-hover text-gray-200 border border-albion-border font-bold">關閉</button>
         </div>
       </div>
     </div>

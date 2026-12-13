@@ -780,5 +780,100 @@ class TestFrontendModulesAndMime(unittest.TestCase):
             pass
 
 
+class TestChecklist24Fixes(unittest.TestCase):
+    def test_brecilien_city_crafting_bonus_for_bags_and_capes(self):
+        for subcat in ("背包", "披風"):
+            info = items_database.get_item_royal_city_info(subcat)
+            self.assertEqual(info["city_id"], "Brecilien")
+            self.assertAlmostEqual(info["rrr_no_focus"], 0.248, places=3)
+            self.assertAlmostEqual(info["rrr_focus"], 0.479, places=3)
+
+        fist_info = items_database.get_item_royal_city_info("戰拳")
+        self.assertEqual(fist_info["city_id"], "Caerleon")
+        self.assertAlmostEqual(fist_info["rrr_no_focus"], 0.152, places=3)
+
+    def test_missing_materials_tracking_and_zero_safe_batch(self):
+        mat_dict = {
+            ("LEATHER", "6.1"): {
+                "caerleon_price": 0,
+                "available_qty": 0,
+                "refining_price": 1200,
+                "refining_city_zh": "藍城 (Martlock)",
+                "refining_available_qty": 5,
+            },
+            ("CLOTH", "6.1"): {
+                "caerleon_price": 1500,
+                "available_qty": 100,
+                "refining_price": 1100,
+                "refining_city_zh": "綠城 (Lymhurst)",
+                "refining_available_qty": 100,
+            },
+        }
+        mat_res = pricing_engine.compute_equipment_materials(
+            {"LEATHER": 16, "CLOTH": 8}, "6.1", mat_dict
+        )
+        self.assertEqual(mat_res["craftable_qty"], 0)
+        self.assertFalse(mat_res["is_depth_sufficient"])
+        self.assertEqual(mat_res["raw_cost"], 0)
+        self.assertEqual(len(mat_res["missing_materials"]), 1)
+        self.assertEqual(mat_res["missing_materials"][0]["mat_type"], "LEATHER")
+        self.assertEqual(mat_res["missing_materials"][0]["reason"], "無紅城報價")
+
+        self.assertEqual(mat_res["royal_craftable_qty"], 0)
+        self.assertFalse(mat_res["royal_is_depth_sufficient"])
+        self.assertEqual(len(mat_res["royal_missing_materials"]), 1)
+        self.assertEqual(mat_res["royal_missing_materials"][0]["shortfall"], 11)
+        self.assertEqual(mat_res["royal_missing_materials"][0]["reason"], "產地現貨不足")
+
+        # calculate_safe_batch returns 0 when craftable_qty == 0, and works normally when None
+        self.assertEqual(
+            pricing_engine.calculate_safe_batch(
+                50.0, unit_cost=10000, unit_profit=5000, craftable_qty=0
+            ),
+            0,
+        )
+        self.assertGreater(
+            pricing_engine.calculate_safe_batch(
+                50.0, unit_cost=10000, unit_profit=5000, craftable_qty=None
+            ),
+            0,
+        )
+
+    def test_recalculate_zeroes_safe_batch_when_out_of_stock(self):
+        scanner = MarketScanner(server_key="east")
+        eq = {
+            "api_id": "T6_2H_BOW@1",
+            "base_id": "2H_BOW",
+            "name": "T6.1 長弓",
+            "tier": "6.1",
+            "cat": "獵人小屋",
+            "subcat": "弓箭",
+            "recipe": {"PLANKS": 32},
+            "raw_cost": 40000,
+            "royal_raw_cost": 35000,
+            "royal_rrr_no_focus": 0.248,
+            "royal_rrr_focus": 0.479,
+            "eff_normal": 80000,
+            "eff_good": 80000,
+            "eff_outstanding": 80000,
+            "eff_excellent": 80000,
+            "eff_masterpiece": 80000,
+            "compat_max_price": 80000,
+            "common_max_price": 80000,
+            "common_7d_avg": 78000,
+            "recent_avg_price": 78000,
+            "recent_vol": 30,
+            "daily_avg_vol": 40.0,
+            "journal": {"market_subsidy": 500},
+            "craftable_qty": 0,
+            "royal_craftable_qty": 0,
+        }
+        scanner.recalculate_equipment_metrics(eq)
+        self.assertEqual(eq["safe_batch_qty"], 0)
+        self.assertEqual(eq["safe_batch_profit"], 0)
+        self.assertEqual(eq["royal_safe_batch_qty"], 0)
+        self.assertEqual(eq["royal_safe_batch_profit"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

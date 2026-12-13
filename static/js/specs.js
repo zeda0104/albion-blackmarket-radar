@@ -17,6 +17,8 @@ export function useSpecs(state, ledger, hooks = {}) {
     equipmentDefinitions,
     specsWorkshop,
     specsSearchQuery,
+    expandedSpecGroups,
+    onlyNotMaxSpecs,
     costMode,
     dailyQuests,
     ledgerRecords,
@@ -286,17 +288,29 @@ export function useSpecs(state, ledger, hooks = {}) {
   const groupedDefinitions = computed(() => {
     let list = equipmentDefinitions.value;
     if (specsWorkshop.value !== 'all') {
-      list = list.filter(eq => eq.cat === specsWorkshop.value);
+      list = list.filter(eq => {
+        if (specsWorkshop.value === '工匠' || specsWorkshop.value === '冒險者配件') {
+          return eq.cat === '工匠' || eq.cat === '冒險者配件';
+        }
+        if (specsWorkshop.value === '戰士鐵匠鋪' || specsWorkshop.value === '戰士工坊') {
+          return eq.cat === '戰士鐵匠鋪' || eq.cat === '戰士工坊';
+        }
+        return eq.cat === specsWorkshop.value;
+      });
     }
     if (specsSearchQuery.value.trim()) {
       const q = specsSearchQuery.value.trim().toLowerCase();
       list = list.filter(eq => (eq.name && eq.name.toLowerCase().includes(q)) || (eq.subcat && eq.subcat.toLowerCase().includes(q)));
+    }
+    if (onlyNotMaxSpecs.value) {
+      list = list.filter(eq => getItemSpec(eq.id) < 100 || getMasterySpec(eq.subcat) < 100);
     }
     const groups = {};
     list.forEach(eq => {
       const key = `${eq.cat}_${eq.subcat}`;
       if (!groups[key]) {
         groups[key] = {
+          key,
           cat: eq.cat,
           subcat: eq.subcat,
           items: [],
@@ -306,6 +320,34 @@ export function useSpecs(state, ledger, hooks = {}) {
     });
     return Object.values(groups);
   });
+
+  const isDefaultAllMaxSpecs = computed(() => {
+    const iKeys = Object.keys(itemSpecs.value || {});
+    const mKeys = Object.keys(masterySpecs.value || {});
+    if (iKeys.length === 0 && mKeys.length === 0) return true;
+    const allItemsMax = iKeys.every(k => Number(itemSpecs.value[k]) === 100);
+    const allMasteryMax = mKeys.every(k => Number(masterySpecs.value[k]) === 100);
+    return allItemsMax && allMasteryMax && Number(innerSpec.value) === 100 && Number(outerSpec.value) === 100;
+  });
+
+  const isSpecGroupExpanded = (groupKey) => {
+    if (specsSearchQuery.value.trim() || onlyNotMaxSpecs.value) return true;
+    return expandedSpecGroups.value.includes(groupKey);
+  };
+
+  const toggleSpecGroup = (groupKey) => {
+    const idx = expandedSpecGroups.value.indexOf(groupKey);
+    if (idx > -1) expandedSpecGroups.value.splice(idx, 1);
+    else expandedSpecGroups.value.push(groupKey);
+  };
+
+  const expandAllSpecGroups = () => {
+    expandedSpecGroups.value = groupedDefinitions.value.map(g => g.key);
+  };
+
+  const collapseAllSpecGroups = () => {
+    expandedSpecGroups.value = [];
+  };
 
   const craftingOdds = computed(() => {
     const inner = Math.max(0, Math.min(100, parseInt(innerSpec.value) || 0));
@@ -424,6 +466,11 @@ export function useSpecs(state, ledger, hooks = {}) {
     setAllSpecs,
     setSubcatSpecs,
     groupedDefinitions,
+    isDefaultAllMaxSpecs,
+    isSpecGroupExpanded,
+    toggleSpecGroup,
+    expandAllSpecGroups,
+    collapseAllSpecGroups,
     getItemCraftingOdds,
     craftingOdds,
     getItemFocusEfficiency,

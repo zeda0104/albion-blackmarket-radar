@@ -21,6 +21,7 @@ export function useRoyal(state, radar) {
     royalOnlyCraftable,
     royalCurrentPage,
     royalPageSize,
+    royalPageInput,
   } = state;
 
   const {
@@ -29,6 +30,7 @@ export function useRoyal(state, radar) {
     getItemProfit,
     getItemJournalSubsidy,
     getSafeBatchQty,
+    getItemSilverPerFocus,
     effectiveTaxPct,
   } = radar;
 
@@ -56,6 +58,21 @@ export function useRoyal(state, radar) {
   const countRoyalCraftableItems = computed(() => {
     return equipments.value.filter(e => (e.royal_craftable_qty !== undefined ? e.royal_craftable_qty >= 1 : e.royal_is_depth_sufficient !== false)).length;
   });
+
+  const getRoyalSafeBatchQty = (item) => {
+    if (!item) return 0;
+    if (item.royal_craftable_qty !== undefined && item.royal_craftable_qty !== null && Number(item.royal_craftable_qty) <= 0) {
+      return 0;
+    }
+    if (item.royal_safe_batch_qty !== undefined && item.royal_safe_batch_qty !== null) {
+      return Number(item.royal_safe_batch_qty);
+    }
+    const base = getSafeBatchQty(item);
+    if (item.royal_craftable_qty > 0) {
+      return Math.min(base, Math.floor(item.royal_craftable_qty));
+    }
+    return base;
+  };
 
   const getRoyalItemProfit = (item) => {
     const p = getItemPrice(item);
@@ -122,9 +139,22 @@ export function useRoyal(state, radar) {
 
   const getRoyalBatchProfit = (item) => {
     const profit = getRoyalItemProfit(item);
-    const qty = getSafeBatchQty(item);
+    const qty = getRoyalSafeBatchQty(item);
     if (profit <= 0 || qty <= 0) return 0;
     return Math.round(profit * qty);
+  };
+
+  const getRoyalSilverPerFocus = (item) => {
+    if (!item) return 0.0;
+    if (getItemSilverPerFocus) {
+      const fCost = item.focus_cost || 0;
+      const cNf = getRoyalItemCost(item, false);
+      const cF = getRoyalItemCost(item, true);
+      const diff = cNf - cF;
+      if (fCost > 0 && diff > 0) return parseFloat((diff / fCost).toFixed(1));
+      return getItemSilverPerFocus(item);
+    }
+    return 0.0;
   };
 
   const getRoyalRealisticPotential = (item) => getRoyalBatchProfit(item) * 2;
@@ -183,7 +213,44 @@ export function useRoyal(state, radar) {
     }).length;
   });
 
+  const countRoyalFocusTotal = computed(() => {
+    return equipments.value.filter(e => {
+      const p = getItemPrice(e);
+      if (p <= 0) return false;
+      const costFocus = getRoyalItemCost(e, true);
+      if (costFocus <= 0) return false;
+      const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
+      const subsidy = getItemJournalSubsidy(e);
+      return Math.round(p * feeFactor - costFocus + subsidy) > 0;
+    }).length;
+  });
+
   const profitableRoyalCount = computed(() => equipments.value.filter(e => getRoyalItemProfit(e) > 0).length);
+
+  const countRoyalProfitableCraftable = computed(() => {
+    return equipments.value.filter(e => {
+      const craftOk = (e.royal_craftable_qty !== undefined ? e.royal_craftable_qty >= 1 : e.royal_is_depth_sufficient !== false);
+      return craftOk && getRoyalItemProfit(e) > 0;
+    }).length;
+  });
+
+  const activeRoyalFilterTags = computed(() => {
+    const tags = [];
+    tags.push(royalOnlyCraftable.value ? '僅看產地現貨可造' : '含產地缺料裝備');
+    tags.push(costMode.value === 'focus' ? '下專注' : '無專注');
+    if (selectedRoyalCity.value !== 'all') tags.push(`城市:${selectedRoyalCity.value}`);
+    if (royalSelectedWorkshops.value && royalSelectedWorkshops.value.length > 0) {
+      tags.push(`工坊:${royalSelectedWorkshops.value.join('+')}`);
+    }
+    if (royalSelectedMajorTiers.value && royalSelectedMajorTiers.value.length > 0) {
+      tags.push(`階級:T${royalSelectedMajorTiers.value.join('/T')}`);
+    }
+    if (royalSelectedEnchants.value && royalSelectedEnchants.value.length > 0) {
+      tags.push(`附魔:.${royalSelectedEnchants.value.join('/.')}`);
+    }
+    if (royalSearchQuery.value.trim()) tags.push(`關鍵字:${royalSearchQuery.value.trim()}`);
+    return tags;
+  });
 
   const royalAvgExtraProfit = computed(() => {
     const profitables = equipments.value.filter(e => getRoyalItemProfit(e) > 0);
@@ -287,16 +354,24 @@ export function useRoyal(state, radar) {
     }
 
     list = [...list].sort((a, b) => {
-      if (royalSortBy.value === 'royal_potential_desc') {
+      const aStock = (a.royal_craftable_qty === undefined || a.royal_craftable_qty === null || a.royal_craftable_qty > 0) ? 1 : 0;
+      const bStock = (b.royal_craftable_qty === undefined || b.royal_craftable_qty === null || b.royal_craftable_qty > 0) ? 1 : 0;
+      if (aStock !== bStock) return bStock - aStock;
+
+      if (royalSortBy.value === 'royal_safe_batch_desc') {
+        return getRoyalBatchProfit(b) - getRoyalBatchProfit(a);
+      } else if (royalSortBy.value === 'royal_batch_profit_desc') {
+        return getRoyalCustomBatchProfit(b) - getRoyalCustomBatchProfit(a);
+      } else if (royalSortBy.value === 'royal_potential_desc') {
         return getRoyalDailyPotential(b) - getRoyalDailyPotential(a);
       } else if (royalSortBy.value === 'royal_profit_desc') {
         return getRoyalItemProfit(b) - getRoyalItemProfit(a);
       } else if (royalSortBy.value === 'royal_roi_desc') {
         return parseFloat(getRoyalItemRoi(b)) - parseFloat(getRoyalItemRoi(a));
-      } else if (royalSortBy.value === 'royal_batch_profit_desc') {
-        return getRoyalCustomBatchProfit(b) - getRoyalCustomBatchProfit(a);
+      } else if (royalSortBy.value === 'royal_focus_eff_desc') {
+        return getRoyalSilverPerFocus(b) - getRoyalSilverPerFocus(a);
       }
-      return getRoyalDailyPotential(b) - getRoyalDailyPotential(a);
+      return getRoyalBatchProfit(b) - getRoyalBatchProfit(a);
     });
 
     return list;
@@ -309,6 +384,17 @@ export function useRoyal(state, radar) {
     return filteredRoyalEquipments.value.slice(start, start + royalPageSize.value);
   });
 
+  const goToRoyalPage = (targetPage) => {
+    const maxP = royalTotalPages.value || 1;
+    const clamped = Math.max(1, Math.min(maxP, parseInt(targetPage, 10) || 1));
+    royalCurrentPage.value = clamped;
+    royalPageInput.value = clamped;
+    const el = document.getElementById('royal-table-top');
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return {
     toggleRoyalWorkshop,
     resetRoyalWorkshops,
@@ -317,6 +403,8 @@ export function useRoyal(state, radar) {
     toggleRoyalEnchant,
     resetRoyalEnchants,
     countRoyalCraftableItems,
+    countRoyalProfitableCraftable,
+    getRoyalSafeBatchQty,
     getRoyalItemCost,
     getRoyalItemProfit,
     getRoyalItemRoi,
@@ -329,15 +417,19 @@ export function useRoyal(state, radar) {
     getRoyalDigestionClass,
     getRoyalBatchProfit,
     getRoyalRealisticPotential,
+    getRoyalSilverPerFocus,
     getRoyalQualityProfit,
     countRoyalNoFocus,
     countRoyalFocus,
+    countRoyalFocusTotal,
     profitableRoyalCount,
+    activeRoyalFilterTags,
     royalAvgExtraProfit,
     royalAvgCostSavingPct,
     maxRoyalPotentialItem,
     filteredRoyalEquipments,
     royalTotalPages,
     pagedRoyalEquipments,
+    goToRoyalPage,
   };
 }

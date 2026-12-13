@@ -7,3 +7,13 @@ body {
 ::-webkit-scrollbar-track { background: #0f1117; }
 ::-webkit-scrollbar-thumb { background: #262c3e; border-radius: 3px; }
 [v-cloak] { display: none !important; }
+.sticky-col-name {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+  background-color: #161922;
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.55);
+}
+tr:hover .sticky-col-name {
+  background-color: #1e2330;
+}

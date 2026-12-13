@@ -74,10 +74,13 @@ def calculate_safe_batch(
     safe_batch_cap: int = 50,
     unit_cost: int = 0,
     unit_profit: int = 0,
-    craftable_qty: int = 0,
+    craftable_qty: Optional[int] = None,
     bubble_risk: str = "stable",
 ) -> int:
-    """依黑市真實消化量、單次利潤門檻、資金風控與現貨深度計算防卡單安全批量"""
+    """依黑市真實消化量、單次利潤門檻、資金風控與現貨深度計算防卡單安全批量（現貨可造量為 0 時回傳 0）"""
+    if craftable_qty is not None and int(craftable_qty) <= 0:
+        return 0
+
     if daily_vol < 1.0:
         return 1
 
@@ -99,7 +102,7 @@ def calculate_safe_batch(
         capital_cap = max(1, int(1_500_000 // unit_cost))
         qty = min(qty, capital_cap)
 
-    if craftable_qty > 0:
+    if craftable_qty is not None and int(craftable_qty) > 0:
         qty = min(qty, int(craftable_qty))
 
     if bubble_risk == "high_risk":
@@ -163,23 +166,45 @@ def evaluate_bubble_and_trough(
 
 
 def compute_equipment_materials(recipe: Dict[str, int], tier: str, mat_dict: Dict[tuple, Dict[str, Any]]) -> Dict[str, Any]:
-    """從最新材料字典計算紅城直購與皇家產地的原成本、盤口可製造量與材料明細"""
+    """從最新材料字典計算紅城直購與皇家產地的原成本、盤口可製造量與缺料明細"""
     raw_cost = 0
     craftable_qty = 999999
     has_invalid_mat = False
+    missing_materials = []
     for mat_type, count in recipe.items():
         mat_info = mat_dict.get((mat_type, tier))
+        mat_name = MATERIAL_TYPES.get(mat_type, mat_type)
         p = mat_info.get("caerleon_price", 0) if mat_info else 0
+        mat_avail = mat_info.get("available_qty", 0) if mat_info else 0
         if not mat_info or p <= 0:
             has_invalid_mat = True
             craftable_qty = 0
-            break
+            missing_materials.append({
+                "mat_type": mat_type,
+                "mat_name": mat_name,
+                "tier": tier,
+                "needed": count,
+                "available": mat_avail,
+                "shortfall": count,
+                "reason": "無紅城報價",
+            })
+            continue
         raw_cost += count * p
-        mat_avail = mat_info.get("available_qty", 0)
         if mat_avail < count:
             craftable_qty = 0
+            missing_materials.append({
+                "mat_type": mat_type,
+                "mat_name": mat_name,
+                "tier": tier,
+                "needed": count,
+                "available": mat_avail,
+                "shortfall": count - mat_avail,
+                "reason": "紅城現貨不足",
+            })
         else:
             craftable_qty = min(craftable_qty, mat_avail // count)
+    if has_invalid_mat:
+        raw_cost = 0
     if has_invalid_mat or craftable_qty == 999999:
         craftable_qty = 0
 
@@ -187,31 +212,55 @@ def compute_equipment_materials(recipe: Dict[str, int], tier: str, mat_dict: Dic
     royal_mats_breakdown = []
     royal_craftable_qty = 999999
     royal_has_invalid_mat = False
+    royal_missing_materials = []
     for mat_type, count in recipe.items():
         mat_info = mat_dict.get((mat_type, tier))
+        mat_name = MATERIAL_TYPES.get(mat_type, mat_type)
         ref_p = mat_info.get("refining_price", 0) if mat_info else 0
         ref_city_zh = mat_info.get("refining_city_zh", "產地城") if mat_info else "產地城"
         caer_p = mat_info.get("caerleon_price", 0) if mat_info else 0
+        ref_avail = mat_info.get("refining_available_qty", 0) if mat_info else 0
         if not mat_info or ref_p <= 0:
             royal_has_invalid_mat = True
             royal_craftable_qty = 0
-            break
+            royal_missing_materials.append({
+                "mat_type": mat_type,
+                "mat_name": mat_name,
+                "tier": tier,
+                "city_zh": ref_city_zh,
+                "needed": count,
+                "available": ref_avail,
+                "shortfall": count,
+                "reason": "無產地報價",
+            })
+            continue
         subtotal = count * ref_p
         royal_raw_cost += subtotal
         royal_mats_breakdown.append({
             "mat_type": mat_type,
-            "mat_name": MATERIAL_TYPES.get(mat_type, mat_type),
+            "mat_name": mat_name,
             "count": count,
             "city_zh": ref_city_zh,
             "unit_price": ref_p,
             "caerleon_unit_price": caer_p,
             "subtotal": subtotal,
         })
-        ref_avail = mat_info.get("refining_available_qty", 0)
         if ref_avail < count:
             royal_craftable_qty = 0
+            royal_missing_materials.append({
+                "mat_type": mat_type,
+                "mat_name": mat_name,
+                "tier": tier,
+                "city_zh": ref_city_zh,
+                "needed": count,
+                "available": ref_avail,
+                "shortfall": count - ref_avail,
+                "reason": "產地現貨不足",
+            })
         else:
             royal_craftable_qty = min(royal_craftable_qty, ref_avail // count)
+    if royal_has_invalid_mat:
+        royal_raw_cost = 0
     if royal_has_invalid_mat or royal_craftable_qty == 999999:
         royal_craftable_qty = 0
 
@@ -219,10 +268,12 @@ def compute_equipment_materials(recipe: Dict[str, int], tier: str, mat_dict: Dic
         "raw_cost": raw_cost,
         "craftable_qty": craftable_qty,
         "is_depth_sufficient": (craftable_qty >= 1),
+        "missing_materials": missing_materials,
         "royal_raw_cost": royal_raw_cost,
         "royal_mats_breakdown": royal_mats_breakdown,
         "royal_craftable_qty": royal_craftable_qty,
         "royal_is_depth_sufficient": (royal_craftable_qty >= 1),
+        "royal_missing_materials": royal_missing_materials,
     }
 
 
@@ -473,7 +524,7 @@ def recalculate_equipment_metrics(
         safe_batch_cap=safe_batch_cap,
         unit_cost=c_nf,
         unit_profit=net_u_prof,
-        craftable_qty=eq.get("craftable_qty", 0),
+        craftable_qty=eq.get("craftable_qty"),
         bubble_risk=eq["bubble_risk"],
     )
     eq["safe_batch_qty"] = safe_qty
@@ -565,7 +616,17 @@ def recalculate_equipment_metrics(
     eq["cost_saving_pct"] = round((c_saving / c_nf) * 100, 1) if c_nf > 0 and c_saving > 0 else 0.0
     eq["profit_boost_pct"] = round((extra_nf / abs(p_nf)) * 100, 1) if p_nf != 0 else (100.0 if r_p_nf > 0 else 0.0)
 
-    r_safe_profit = int(round((r_p_nf + unit_sub) * safe_qty)) if (r_p_nf + unit_sub) > 0 else 0
+    r_safe_qty = calculate_safe_batch(
+        daily_vol,
+        safe_batch_pct=safe_batch_pct,
+        safe_batch_cap=safe_batch_cap,
+        unit_cost=r_c_nf,
+        unit_profit=r_p_nf + unit_sub,
+        craftable_qty=eq.get("royal_craftable_qty"),
+        bubble_risk=eq["bubble_risk"],
+    )
+    eq["royal_safe_batch_qty"] = r_safe_qty
+    r_safe_profit = int(round((r_p_nf + unit_sub) * r_safe_qty)) if ((r_p_nf + unit_sub) > 0 and r_safe_qty > 0) else 0
     eq["royal_safe_batch_profit"] = r_safe_profit
     eq["royal_realistic_potential"] = r_safe_profit * 2
     r_daily_pot = int(round((r_p_nf + unit_sub) * daily_vol)) if (r_p_nf + unit_sub) > 0 and daily_vol > 0 else 0
@@ -624,6 +685,7 @@ def build_equipment_entry(
     raw_cost = mat_res["raw_cost"]
     craftable_qty = mat_res["craftable_qty"]
     is_depth_sufficient = mat_res["is_depth_sufficient"]
+    missing_materials = mat_res["missing_materials"]
 
     cost_no_focus = int(round(raw_cost * (1.0 - rrr_no_focus))) if raw_cost > 0 else 0
     cost_focus = int(round(raw_cost * (1.0 - rrr_focus))) if raw_cost > 0 else 0
@@ -641,6 +703,7 @@ def build_equipment_entry(
     royal_mats_breakdown = mat_res["royal_mats_breakdown"]
     royal_craftable_qty = mat_res["royal_craftable_qty"]
     royal_is_depth_sufficient = mat_res["royal_is_depth_sufficient"]
+    royal_missing_materials = mat_res["royal_missing_materials"]
 
     royal_cost_no_focus = int(round(royal_raw_cost * (1.0 - royal_rrr_nf))) if royal_raw_cost > 0 else 0
     royal_cost_focus = int(round(royal_raw_cost * (1.0 - royal_rrr_f))) if royal_raw_cost > 0 else 0
@@ -878,7 +941,16 @@ def build_equipment_entry(
     cost_saving_pct = round((cost_saving_silver / cost_no_focus) * 100, 1) if cost_no_focus > 0 and cost_saving_silver > 0 else 0.0
     profit_boost_pct = round((extra_profit_no_focus / abs(profit_no_focus)) * 100, 1) if profit_no_focus != 0 else (100.0 if royal_profit_no_focus > 0 else 0.0)
 
-    royal_safe_batch_profit = int(round((royal_profit_no_focus + unit_subsidy) * safe_batch_qty)) if (royal_profit_no_focus + unit_subsidy) > 0 else 0
+    royal_safe_batch_qty = calculate_safe_batch(
+        daily_avg_vol,
+        safe_batch_pct=safe_batch_pct,
+        safe_batch_cap=safe_batch_cap,
+        unit_cost=royal_cost_no_focus,
+        unit_profit=royal_profit_no_focus + unit_subsidy,
+        craftable_qty=royal_craftable_qty,
+        bubble_risk=bubble_risk,
+    )
+    royal_safe_batch_profit = int(round((royal_profit_no_focus + unit_subsidy) * royal_safe_batch_qty)) if ((royal_profit_no_focus + unit_subsidy) > 0 and royal_safe_batch_qty > 0) else 0
     royal_realistic_potential = royal_safe_batch_profit * 2
     royal_daily_potential = int(round((royal_profit_no_focus + unit_subsidy) * daily_avg_vol)) if (royal_profit_no_focus + unit_subsidy) > 0 and daily_avg_vol > 0 else 0
     royal_weekly_unit_profit_nf = int(round(common_7d_avg * fee_factor - royal_cost_no_focus + unit_subsidy)) if common_7d_avg > 0 and royal_cost_no_focus > 0 else 0
@@ -1001,6 +1073,7 @@ def build_equipment_entry(
         "silver_per_focus": silver_per_focus,
         "craftable_qty": craftable_qty,
         "is_depth_sufficient": is_depth_sufficient,
+        "missing_materials": missing_materials,
         "status": status,
         "qualities": qualities_data,
         "royal_city": royal_city,
@@ -1010,6 +1083,8 @@ def build_equipment_entry(
         "royal_city_icon": royal_city_icon,
         "royal_craftable_qty": royal_craftable_qty,
         "royal_is_depth_sufficient": royal_is_depth_sufficient,
+        "royal_missing_materials": royal_missing_materials,
+        "royal_safe_batch_qty": royal_safe_batch_qty,
         "royal_rrr_no_focus": royal_rrr_nf,
         "royal_rrr_focus": royal_rrr_f,
         "royal_raw_cost": royal_raw_cost,

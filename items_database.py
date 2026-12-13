@@ -659,8 +659,19 @@ CITY_CRAFTING_BONUSES = {
         "color": "red",
         "badge_class": "bg-red-950 text-red-300 border-red-700/60",
         "icon": "👑",
-        "subcats": ["戰拳", "背包", "披風"],
+        "subcats": ["戰拳"],
         "rrr_no_focus": 0.152,
+        "rrr_focus": 0.479
+    },
+    "Brecilien": {
+        "city_id": "Brecilien",
+        "name_zh": "迷霧城 (Brecilien)",
+        "short_name": "迷霧城",
+        "color": "teal",
+        "badge_class": "bg-teal-950 text-teal-300 border-teal-700/60",
+        "icon": "🌫️",
+        "subcats": ["背包", "披風"],
+        "rrr_no_focus": 0.248,
         "rrr_focus": 0.479
     }
 }
