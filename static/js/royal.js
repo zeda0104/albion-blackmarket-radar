@@ -1,5 +1,5 @@
 // 皇家城市製造分頁狀態、選品排序與量化指標
-import { getRoyalItemCost } from './utils.js';
+import { getRoyalItemCost } from './utils.js?v=20261213b';
 
 export function useRoyal(state, radar) {
   const { computed } = window.Vue;

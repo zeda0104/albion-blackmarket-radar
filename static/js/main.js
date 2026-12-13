@@ -16,18 +16,18 @@ import {
   getLiquidityBadgeClass,
   getCityBadgeClass,
   getTierBadgeClass,
-} from './utils.js';
-import { createCoreState } from './state.js';
-import { useLedger } from './ledger.js';
-import { useSpecs } from './specs.js';
-import { useRadar } from './radar.js';
-import { useRoyal } from './royal.js';
-import { useBatch } from './batch.js';
-import { useMammoth } from './mammoth.js';
+} from './utils.js?v=20261213b';
+import { createCoreState } from './state.js?v=20261213b';
+import { useLedger } from './ledger.js?v=20261213b';
+import { useSpecs } from './specs.js?v=20261213b';
+import { useRadar } from './radar.js?v=20261213b';
+import { useRoyal } from './royal.js?v=20261213b';
+import { useBatch } from './batch.js?v=20261213b';
+import { useMammoth } from './mammoth.js?v=20261213b';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 
-createApp({
+const appInstance = createApp({
   setup() {
     const state = createCoreState();
     const specHooks = { recomputeEquipment: null };
@@ -95,4 +95,16 @@ createApp({
       ...mammoth,
     };
   },
-}).mount('#app');
+});
+
+try {
+  appInstance.mount('#app');
+  window.__ALBION_MOUNTED__ = true;
+  const bootEl = document.getElementById('boot-loader');
+  if (bootEl) bootEl.remove();
+} catch (err) {
+  console.error('[啟動錯誤] Vue 掛載失敗:', err);
+  if (typeof window.__ALBION_BOOT_FAIL__ === 'function') {
+    window.__ALBION_BOOT_FAIL__(err && err.message ? err.message : String(err));
+  }
+}

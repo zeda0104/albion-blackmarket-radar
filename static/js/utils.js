@@ -84,6 +84,26 @@ export const formatNumber = (num) => {
   return Number(num).toLocaleString();
 };
 
+export const safeParseJSON = (raw, fallback) => {
+  if (raw === null || raw === undefined || raw === '' || raw === 'undefined' || raw === 'null') {
+    return fallback;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return (parsed === null || parsed === undefined) ? fallback : parsed;
+  } catch (e) {
+    return fallback;
+  }
+};
+
+export const safeParseLocalStorage = (key, fallback) => {
+  try {
+    return safeParseJSON(localStorage.getItem(key), fallback);
+  } catch (e) {
+    return fallback;
+  }
+};
+
 export const formatTime = (ts) => {
   if (!ts) return '';
   return formatTaipeiDateTime(ts);

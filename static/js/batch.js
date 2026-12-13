@@ -1,12 +1,12 @@
 // 批量製造、採購清單分拆與訂單簿盤口深度精算
-import { apiFetchMarketDepth, apiAddLedger } from './api.js';
+import { apiFetchMarketDepth, apiAddLedger } from './api.js?v=20261213b';
 import {
   MAT_NAME_MAP,
   getMaterialApiId,
   getRoyalItemCost,
   computeExactPoolBuyQty,
   formatNumber,
-} from './utils.js';
+} from './utils.js?v=20261213b';
 
 export function useBatch(state, specs, radar, ledger) {
   const { computed, watch } = window.Vue;

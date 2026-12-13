@@ -1,5 +1,6 @@
 // 記帳本業務邏輯
-import { apiGetLedger, apiAddLedger, apiDeleteLedger, apiRestoreLedger } from './api.js';
+import { apiGetLedger, apiAddLedger, apiDeleteLedger, apiRestoreLedger } from './api.js?v=20261213b';
+import { safeParseLocalStorage } from './utils.js?v=20261213b';
 
 export function useLedger(state) {
   const { computed, watch } = window.Vue;
@@ -87,7 +88,7 @@ export function useLedger(state) {
       const res = await apiGetLedger();
       const data = await res.json();
       const serverRecords = data.records || [];
-      const localSaved = JSON.parse(localStorage.getItem('albion_ledger_records') || '[]');
+      const localSaved = safeParseLocalStorage('albion_ledger_records', []);
 
       // 伺服器重啟保護：如果伺服器因 Render 容器休眠重啟而清空，但本地快取有記錄，自動恢復並還原伺服器
       if (serverRecords.length === 0 && localSaved.length > 0) {
@@ -116,7 +117,7 @@ export function useLedger(state) {
       }
     } catch (e) {
       console.error(e);
-      const localSaved = JSON.parse(localStorage.getItem('albion_ledger_records') || '[]');
+      const localSaved = safeParseLocalStorage('albion_ledger_records', []);
       if (localSaved.length > 0) {
         ledgerRecords.value = localSaved;
         let inc = 0;

@@ -1,6 +1,6 @@
 // 專精配置、多重擲骰品質機率、專注效率 FCE 與系統備份還原
-import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js';
-import { CRAFTING_BASE_FOCUS_PER_MAT } from './utils.js';
+import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261213b';
+import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261213b';
 
 export function useSpecs(state, ledger, hooks = {}) {
   const { computed, watch } = window.Vue;
@@ -73,8 +73,8 @@ export function useSpecs(state, ledger, hooks = {}) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data) {
-        const localItemSpecs = JSON.parse(localStorage.getItem('albion_item_specs') || '{}');
-        const localMasterySpecs = JSON.parse(localStorage.getItem('albion_mastery_specs') || '{}');
+        const localItemSpecs = safeParseLocalStorage('albion_item_specs', {});
+        const localMasterySpecs = safeParseLocalStorage('albion_mastery_specs', {});
         const serverTs = Number(data.updated_at || 0);
         const localTs = Number(localStorage.getItem('albion_specs_updated_at') || 0);
         const hasServerCustomSpecs = (data.item_specs && Object.keys(data.item_specs).length > 0) ||

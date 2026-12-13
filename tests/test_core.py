@@ -763,19 +763,25 @@ class TestFrontendModulesAndMime(unittest.TestCase):
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertIn('/static/css/app.css', html)
-        self.assertIn('<script type="module" src="/static/js/main.js"></script>', html)
+        self.assertIn('/static/js/main.js', html)
 
         try:
             from fastapi.testclient import TestClient
             with mock.patch.object(app.scanner, "run_full_scan", return_value={"success": True}):
                 with TestClient(app.app) as client:
+                    home_resp = client.get("/")
+                    self.assertEqual(home_resp.status_code, 200)
+                    self.assertIn("no-cache", home_resp.headers.get("cache-control", "").lower())
+
                     js_resp = client.get("/static/js/main.js")
                     self.assertEqual(js_resp.status_code, 200)
                     self.assertIn("javascript", js_resp.headers.get("content-type", "").lower())
+                    self.assertIn("no-cache", js_resp.headers.get("cache-control", "").lower())
 
                     css_resp = client.get("/static/css/app.css")
                     self.assertEqual(css_resp.status_code, 200)
                     self.assertIn("text/css", css_resp.headers.get("content-type", "").lower())
+                    self.assertIn("no-cache", css_resp.headers.get("cache-control", "").lower())
         except ImportError:
             pass
 

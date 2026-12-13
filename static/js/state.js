@@ -1,4 +1,5 @@
 // 全域響應式狀態初始化與 localStorage 持久化同步
+import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261213b';
 
 const defaultDailyQuests = [
   { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
@@ -21,7 +22,7 @@ export function createCoreState() {
 
   const equipments = ref([]);
   const savedMaterialsCache = localStorage.getItem('albion_materials_cache');
-  const materials = ref(savedMaterialsCache ? JSON.parse(savedMaterialsCache) : []);
+  const materials = ref(safeParseJSON(savedMaterialsCache, []));
   const isRefreshingMaterials = ref(false);
   const materialsRefreshMsg = ref('');
 
@@ -48,8 +49,7 @@ export function createCoreState() {
     T7: { api_buy: 1500, api_sell: 1900, effective_price: 1500 },
     T8: { api_buy: 6000, api_sell: 7500, effective_price: 6000 },
   });
-  const savedCustomRunes = localStorage.getItem('albion_custom_rune_prices');
-  const customRunePrices = ref(savedCustomRunes ? JSON.parse(savedCustomRunes) : { T4: null, T5: null, T6: null, T7: null, T8: null });
+  const customRunePrices = ref(safeParseLocalStorage('albion_custom_rune_prices', { T4: null, T5: null, T6: null, T7: null, T8: null }));
 
   const searchQuery = ref('');
   const profitFilter = ref('profitable');
@@ -105,8 +105,8 @@ export function createCoreState() {
   const foodType = ref(localStorage.getItem('albion_food_type') || 'kraken');
 
   const equipmentDefinitions = ref([]);
-  const itemSpecs = ref(JSON.parse(localStorage.getItem('albion_item_specs') || '{}'));
-  const masterySpecs = ref(JSON.parse(localStorage.getItem('albion_mastery_specs') || '{}'));
+  const itemSpecs = ref(safeParseLocalStorage('albion_item_specs', {}));
+  const masterySpecs = ref(safeParseLocalStorage('albion_mastery_specs', {}));
   const specsWorkshop = ref('all');
   const specsSearchQuery = ref('');
   const expandedSpecGroups = ref([]);
@@ -117,14 +117,14 @@ export function createCoreState() {
   const pageSize = ref(parseInt(localStorage.getItem('albion_page_size') || '40'));
   const radarPageInput = ref(1);
 
-  const dailyBonus1 = ref(JSON.parse(localStorage.getItem('albion_daily_bonus1') || '{"enabled": false, "cat": "all", "rate": 10}'));
-  const dailyBonus2 = ref(JSON.parse(localStorage.getItem('albion_daily_bonus2') || '{"enabled": false, "cat": "all", "rate": 20}'));
+  const dailyBonus1 = ref(safeParseLocalStorage('albion_daily_bonus1', { enabled: false, cat: 'all', rate: 10 }));
+  const dailyBonus2 = ref(safeParseLocalStorage('albion_daily_bonus2', { enabled: false, cat: 'all', rate: 20 }));
   const onlyDailyBonus = ref(localStorage.getItem('albion_only_daily_bonus') === 'true');
 
   const enableStationFee = ref(localStorage.getItem('albion_enable_station_fee') !== 'false');
   const stationFeeRate = ref(parseFloat(localStorage.getItem('albion_station_fee_rate') || '4500'));
 
-  const batchList = ref(JSON.parse(localStorage.getItem('albion_batch_list') || '[]'));
+  const batchList = ref(safeParseLocalStorage('albion_batch_list', []));
   const batchSourceMode = ref('buy');
   const marketDepthMap = ref({});
   const isFetchingDepth = ref(false);

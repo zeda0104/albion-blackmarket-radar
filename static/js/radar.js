@@ -5,8 +5,8 @@ import {
   apiSaveConfig,
   apiRefreshMaterials,
   apiSaveManualMaterialPrice,
-} from './api.js';
-import { formatMaterialAge, formatNumber, matchItemCategory, getRoyalItemCost } from './utils.js';
+} from './api.js?v=20261213b';
+import { formatMaterialAge, formatNumber, matchItemCategory, getRoyalItemCost, safeParseJSON } from './utils.js?v=20261213b';
 
 export function useRadar(state, specs) {
   const { computed } = window.Vue;
@@ -175,7 +175,7 @@ export function useRadar(state, specs) {
         materials.value = data.materials;
         localStorage.setItem('albion_materials_cache', JSON.stringify(data.materials));
       } else if (savedMaterialsCache && (!materials.value || materials.value.length === 0)) {
-        materials.value = JSON.parse(savedMaterialsCache);
+        materials.value = safeParseJSON(savedMaterialsCache, []);
       }
       if (data.equipment_definitions && data.equipment_definitions.length > 0) {
         equipmentDefinitions.value = data.equipment_definitions;

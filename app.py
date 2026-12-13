@@ -99,11 +99,14 @@ app = FastAPI(title="阿爾比恩黑市製造利潤計算機", lifespan=lifespan
 
 @app.middleware("http")
 async def add_api_no_cache_headers(request: Request, call_next):
-    """避免手機或跨裝置瀏覽器快取 API 回應導致專精與材料價格不同步"""
+    """避免瀏覽器快取 API 回應或混用新舊 ES Module 導致專精與畫面不同步"""
     response = await call_next(request)
-    if request.url.path.startswith("/api/"):
+    path = request.url.path
+    if path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
         response.headers["Pragma"] = "no-cache"
+    elif path == "/" or path.startswith("/static/js/") or path.startswith("/static/css/"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
     return response
 
 class ConfigRequest(BaseModel):
