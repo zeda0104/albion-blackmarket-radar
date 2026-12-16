@@ -133,6 +133,111 @@ EQUIPMENT_DEFINITIONS = [
     {"id": "CAPE", "name": "披風", "cat": "工匠", "subcat": "披風", "recipe": {"CLOTH": 4, "LEATHER": 4}},
 ]
 
+# 三階常規神器裝備定義 (84 項：符文 Rune / 魂石 Soul / 遺跡 Relic 全系列武器、防具與副手)
+ARTIFACT_EQUIPMENT_DEFINITIONS = [
+    # ================== ✨ 獵人小屋 三階神器裝備 ==================
+    {"id": "OFF_HORN_KEEPER", "name": "喚霧者", "cat": "獵人小屋", "subcat": "副手", "recipe": {"PLANKS": 4, "CLOTH": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_HORN_KEEPER", "artifact_name": "符文號角", "artifact_tier": "rune"},
+    {"id": "OFF_JESTERCANE_HELL", "name": "睨視手杖", "cat": "獵人小屋", "subcat": "副手", "recipe": {"PLANKS": 4, "CLOTH": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_JESTERCANE_HELL", "artifact_name": "地獄手柄", "artifact_tier": "soul"},
+    {"id": "OFF_LAMP_UNDEAD", "name": "地窖燭光", "cat": "獵人小屋", "subcat": "副手", "recipe": {"PLANKS": 4, "CLOTH": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_LAMP_UNDEAD", "artifact_name": "驚魂蠟燭", "artifact_tier": "relic"},
+    {"id": "MAIN_RAPIER_MORGANA", "name": "血刃", "cat": "獵人小屋", "subcat": "匕首", "recipe": {"METALBAR": 16, "LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_RAPIER_MORGANA", "artifact_name": "硬化柔刃", "artifact_tier": "rune"},
+    {"id": "MAIN_DAGGER_HELL", "name": "惡魔之牙", "cat": "獵人小屋", "subcat": "匕首", "recipe": {"METALBAR": 12, "LEATHER": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_DAGGER_HELL", "artifact_name": "破碎惡魔之牙", "artifact_tier": "soul"},
+    {"id": "2H_DUALSICKLE_UNDEAD", "name": "賜死者", "cat": "獵人小屋", "subcat": "匕首", "recipe": {"METALBAR": 16, "LEATHER": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DUALSICKLE_UNDEAD", "artifact_name": "驚魂碎刃", "artifact_tier": "relic"},
+    {"id": "2H_LONGBOW_UNDEAD", "name": "低語之弓", "cat": "獵人小屋", "subcat": "弓箭", "recipe": {"PLANKS": 32}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_LONGBOW_UNDEAD", "artifact_name": "驚魂箭矢", "artifact_tier": "rune"},
+    {"id": "2H_BOW_HELL", "name": "哀嘯之弓", "cat": "獵人小屋", "subcat": "弓箭", "recipe": {"PLANKS": 32}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_BOW_HELL", "artifact_name": "惡魔箭鏃", "artifact_tier": "soul"},
+    {"id": "2H_BOW_KEEPER", "name": "巴頓之弓", "cat": "獵人小屋", "subcat": "弓箭", "recipe": {"PLANKS": 32}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_BOW_KEEPER", "artifact_name": "雕飾白骨", "artifact_tier": "relic"},
+    {"id": "ARMOR_LEATHER_MORGANA", "name": "潛行者外套", "cat": "獵人小屋", "subcat": "皮外套", "recipe": {"LEATHER": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_LEATHER_MORGANA", "artifact_name": "注魔皮革襯裡", "artifact_tier": "rune"},
+    {"id": "ARMOR_LEATHER_HELL", "name": "惡棍外套", "cat": "獵人小屋", "subcat": "皮外套", "recipe": {"LEATHER": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_LEATHER_HELL", "artifact_name": "潛魔皮革", "artifact_tier": "soul"},
+    {"id": "ARMOR_LEATHER_UNDEAD", "name": "幽魂外套", "cat": "獵人小屋", "subcat": "皮外套", "recipe": {"LEATHER": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_LEATHER_UNDEAD", "artifact_name": "驚魂皮革", "artifact_tier": "relic"},
+    {"id": "HEAD_LEATHER_MORGANA", "name": "潛行者兜帽", "cat": "獵人小屋", "subcat": "皮甲兜帽", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_LEATHER_MORGANA", "artifact_name": "注魔面甲", "artifact_tier": "rune"},
+    {"id": "HEAD_LEATHER_HELL", "name": "惡棍兜帽", "cat": "獵人小屋", "subcat": "皮甲兜帽", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_LEATHER_HELL", "artifact_name": "潛魔襯墊", "artifact_tier": "soul"},
+    {"id": "HEAD_LEATHER_UNDEAD", "name": "幽魂兜帽", "cat": "獵人小屋", "subcat": "皮甲兜帽", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_LEATHER_UNDEAD", "artifact_name": "驚魂面甲", "artifact_tier": "relic"},
+    {"id": "SHOES_LEATHER_MORGANA", "name": "潛行者鞋子", "cat": "獵人小屋", "subcat": "皮鞋", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_LEATHER_MORGANA", "artifact_name": "注魔鞋底", "artifact_tier": "rune"},
+    {"id": "SHOES_LEATHER_HELL", "name": "惡棍鞋子", "cat": "獵人小屋", "subcat": "皮鞋", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_LEATHER_HELL", "artifact_name": "潛魔綁帶", "artifact_tier": "soul"},
+    {"id": "SHOES_LEATHER_UNDEAD", "name": "幽魂鞋子", "cat": "獵人小屋", "subcat": "皮鞋", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_LEATHER_UNDEAD", "artifact_name": "驚魂綁帶", "artifact_tier": "relic"},
+    {"id": "MAIN_NATURESTAFF_KEEPER", "name": "德魯伊法杖", "cat": "獵人小屋", "subcat": "自然法杖", "recipe": {"PLANKS": 16, "CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_NATURESTAFF_KEEPER", "artifact_name": "德魯伊碑文", "artifact_tier": "rune"},
+    {"id": "2H_NATURESTAFF_HELL", "name": "瘟疫法杖", "cat": "獵人小屋", "subcat": "自然法杖", "recipe": {"PLANKS": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_NATURESTAFF_HELL", "artifact_name": "瘟疫象徵", "artifact_tier": "soul"},
+    {"id": "2H_NATURESTAFF_KEEPER", "name": "災禍法杖", "cat": "獵人小屋", "subcat": "自然法杖", "recipe": {"PLANKS": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_NATURESTAFF_KEEPER", "artifact_name": "防腐原木", "artifact_tier": "relic"},
+    {"id": "2H_COMBATSTAFF_MORGANA", "name": "黑僧棍", "cat": "獵人小屋", "subcat": "鐵頭棍", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_COMBATSTAFF_MORGANA", "artifact_name": "摩根娜強化槍首", "artifact_tier": "rune"},
+    {"id": "2H_TWINSCYTHE_HELL", "name": "靈魂之鐮", "cat": "獵人小屋", "subcat": "鐵頭棍", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_TWINSCYTHE_HELL", "artifact_name": "地獄雙鐮刃", "artifact_tier": "soul"},
+    {"id": "2H_ROCKSTAFF_KEEPER", "name": "平衡棍", "cat": "獵人小屋", "subcat": "鐵頭棍", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_ROCKSTAFF_KEEPER", "artifact_name": "防腐原石", "artifact_tier": "relic"},
+    {"id": "MAIN_SPEAR_KEEPER", "name": "蒼鷺長矛", "cat": "獵人小屋", "subcat": "長矛", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_SPEAR_KEEPER", "artifact_name": "看守者矛首", "artifact_tier": "rune"},
+    {"id": "2H_HARPOON_HELL", "name": "獵魂者", "cat": "獵人小屋", "subcat": "長矛", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_HARPOON_HELL", "artifact_name": "煉獄叉槍首", "artifact_tier": "soul"},
+    {"id": "2H_TRIDENT_UNDEAD", "name": "三叉戟", "cat": "獵人小屋", "subcat": "長矛", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_TRIDENT_UNDEAD", "artifact_name": "詛咒戟刃", "artifact_tier": "relic"},
+    # ================== ✨ 法師之塔 三階神器裝備 ==================
+    {"id": "OFF_ORB_MORGANA", "name": "祕密之眼", "cat": "法師之塔", "subcat": "副手", "recipe": {"CLOTH": 4, "LEATHER": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_ORB_MORGANA", "artifact_name": "迷惑水晶", "artifact_tier": "rune"},
+    {"id": "OFF_DEMONSKULL_HELL", "name": "怨靈", "cat": "法師之塔", "subcat": "副手", "recipe": {"CLOTH": 4, "LEATHER": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_DEMONSKULL_HELL", "artifact_name": "惡魔顎骨", "artifact_tier": "soul"},
+    {"id": "OFF_TOTEM_KEEPER", "name": "祭祀環", "cat": "法師之塔", "subcat": "副手", "recipe": {"CLOTH": 4, "LEATHER": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_TOTEM_KEEPER", "artifact_name": "烙印石環", "artifact_tier": "relic"},
+    {"id": "MAIN_FROSTSTAFF_KEEPER", "name": "白霜法杖", "cat": "法師之塔", "subcat": "寒冰法杖", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_FROSTSTAFF_KEEPER", "artifact_name": "白霜寶珠", "artifact_tier": "rune"},
+    {"id": "2H_ICEGAUNTLETS_HELL", "name": "冰柱法杖", "cat": "法師之塔", "subcat": "寒冰法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_ICEGAUNTLETS_HELL", "artifact_name": "冰柱寶珠", "artifact_tier": "soul"},
+    {"id": "2H_ICECRYSTAL_UNDEAD", "name": "永凍稜鏡", "cat": "法師之塔", "subcat": "寒冰法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_ICECRYSTAL_UNDEAD", "artifact_name": "詛咒永凍水晶", "artifact_tier": "relic"},
+    {"id": "SHOES_CLOTH_KEEPER", "name": "德魯伊便鞋", "cat": "法師之塔", "subcat": "布便鞋", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_CLOTH_KEEPER", "artifact_name": "德魯伊綁帶", "artifact_tier": "rune"},
+    {"id": "SHOES_CLOTH_HELL", "name": "邪魔便鞋", "cat": "法師之塔", "subcat": "布便鞋", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_CLOTH_HELL", "artifact_name": "煉獄布質綁帶", "artifact_tier": "soul"},
+    {"id": "SHOES_CLOTH_MORGANA", "name": "邪教徒便鞋", "cat": "法師之塔", "subcat": "布便鞋", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_CLOTH_MORGANA", "artifact_name": "迷惑綁帶", "artifact_tier": "relic"},
+    {"id": "HEAD_CLOTH_KEEPER", "name": "德魯伊風帽", "cat": "法師之塔", "subcat": "布甲風帽", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_CLOTH_KEEPER", "artifact_name": "德魯伊防腐鳥喙", "artifact_tier": "rune"},
+    {"id": "HEAD_CLOTH_HELL", "name": "邪魔風帽", "cat": "法師之塔", "subcat": "布甲風帽", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_CLOTH_HELL", "artifact_name": "煉獄布質面甲", "artifact_tier": "soul"},
+    {"id": "HEAD_CLOTH_MORGANA", "name": "邪教徒風帽", "cat": "法師之塔", "subcat": "布甲風帽", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_CLOTH_MORGANA", "artifact_name": "迷惑襯墊", "artifact_tier": "relic"},
+    {"id": "ARMOR_CLOTH_KEEPER", "name": "德魯伊長袍", "cat": "法師之塔", "subcat": "布長袍", "recipe": {"CLOTH": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_CLOTH_KEEPER", "artifact_name": "德魯伊羽毛", "artifact_tier": "rune"},
+    {"id": "ARMOR_CLOTH_HELL", "name": "邪魔長袍", "cat": "法師之塔", "subcat": "布長袍", "recipe": {"CLOTH": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_CLOTH_HELL", "artifact_name": "煉獄布質襯裡", "artifact_tier": "soul"},
+    {"id": "ARMOR_CLOTH_MORGANA", "name": "邪教徒長袍", "cat": "法師之塔", "subcat": "布長袍", "recipe": {"CLOTH": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_CLOTH_MORGANA", "artifact_name": "迷惑護身符", "artifact_tier": "relic"},
+    {"id": "MAIN_FIRESTAFF_KEEPER", "name": "野火法杖", "cat": "法師之塔", "subcat": "火焰法杖", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_FIRESTAFF_KEEPER", "artifact_name": "野火寶珠", "artifact_tier": "rune"},
+    {"id": "2H_FIRESTAFF_HELL", "name": "炎火石法杖", "cat": "法師之塔", "subcat": "火焰法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_FIRESTAFF_HELL", "artifact_name": "燃燒寶珠", "artifact_tier": "soul"},
+    {"id": "2H_INFERNOSTAFF_MORGANA", "name": "灼燒法杖", "cat": "法師之塔", "subcat": "火焰法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_INFERNOSTAFF_MORGANA", "artifact_name": "不潔之環", "artifact_tier": "relic"},
+    {"id": "MAIN_ARCANESTAFF_UNDEAD", "name": "巫術法杖", "cat": "法師之塔", "subcat": "祕術法杖", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_ARCANESTAFF_UNDEAD", "artifact_name": "失落祕術水晶", "artifact_tier": "rune"},
+    {"id": "2H_ARCANESTAFF_HELL", "name": "奧祕法杖", "cat": "法師之塔", "subcat": "祕術法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_ARCANESTAFF_HELL", "artifact_name": "奧祕寶珠", "artifact_tier": "soul"},
+    {"id": "2H_ENIGMATICORB_MORGANA", "name": "惡毒軌跡", "cat": "法師之塔", "subcat": "祕術法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_ENIGMATICORB_MORGANA", "artifact_name": "癲狂觸媒", "artifact_tier": "relic"},
+    {"id": "MAIN_HOLYSTAFF_MORGANA", "name": "生命之觸法杖", "cat": "法師之塔", "subcat": "神聖法杖", "recipe": {"PLANKS": 16, "CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_HOLYSTAFF_MORGANA", "artifact_name": "癲狂之環", "artifact_tier": "rune"},
+    {"id": "2H_HOLYSTAFF_HELL", "name": "墮落法杖", "cat": "法師之塔", "subcat": "神聖法杖", "recipe": {"PLANKS": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_HOLYSTAFF_HELL", "artifact_name": "煉獄卷軸", "artifact_tier": "soul"},
+    {"id": "2H_HOLYSTAFF_UNDEAD", "name": "贖罪法杖", "cat": "法師之塔", "subcat": "神聖法杖", "recipe": {"PLANKS": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_HOLYSTAFF_UNDEAD", "artifact_name": "驚魂之環", "artifact_tier": "relic"},
+    {"id": "MAIN_CURSEDSTAFF_UNDEAD", "name": "命咒法杖", "cat": "法師之塔", "subcat": "詛咒法杖", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_CURSEDSTAFF_UNDEAD", "artifact_name": "失落詛咒水晶", "artifact_tier": "rune"},
+    {"id": "2H_SKULLORB_HELL", "name": "詛咒頭骨", "cat": "法師之塔", "subcat": "詛咒法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_SKULLORB_HELL", "artifact_name": "詛咒顎骨", "artifact_tier": "soul"},
+    {"id": "2H_CURSEDSTAFF_MORGANA", "name": "天譴法杖", "cat": "法師之塔", "subcat": "詛咒法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_CURSEDSTAFF_MORGANA", "artifact_name": "血鑄觸媒", "artifact_tier": "relic"},
+    # ================== ✨ 戰士鐵匠鋪 三階神器裝備 ==================
+    {"id": "OFF_TOWERSHIELD_UNDEAD", "name": "石棺之盾", "cat": "戰士鐵匠鋪", "subcat": "副手", "recipe": {"PLANKS": 4, "METALBAR": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_TOWERSHIELD_UNDEAD", "artifact_name": "古代盾牌骨架", "artifact_tier": "rune"},
+    {"id": "OFF_SHIELD_HELL", "name": "懦弱盾牌", "cat": "戰士鐵匠鋪", "subcat": "副手", "recipe": {"PLANKS": 4, "METALBAR": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_SHIELD_HELL", "artifact_name": "煉獄盾牌骨架", "artifact_tier": "soul"},
+    {"id": "OFF_SPIKEDSHIELD_MORGANA", "name": "破面者", "cat": "戰士鐵匠鋪", "subcat": "副手", "recipe": {"PLANKS": 4, "METALBAR": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_SPIKEDSHIELD_MORGANA", "artifact_name": "血鑄尖刺", "artifact_tier": "relic"},
+    {"id": "MAIN_SCIMITAR_MORGANA", "name": "王者之劍", "cat": "戰士鐵匠鋪", "subcat": "劍", "recipe": {"METALBAR": 16, "LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_SCIMITAR_MORGANA", "artifact_name": "血鑄之刃", "artifact_tier": "rune"},
+    {"id": "2H_CLEAVER_HELL", "name": "斷水劍", "cat": "戰士鐵匠鋪", "subcat": "劍", "recipe": {"METALBAR": 20, "LEATHER": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_CLEAVER_HELL", "artifact_name": "惡魔之刃", "artifact_tier": "soul"},
+    {"id": "2H_DUALSCIMITAR_UNDEAD", "name": "雙刀", "cat": "戰士鐵匠鋪", "subcat": "劍", "recipe": {"METALBAR": 20, "LEATHER": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DUALSCIMITAR_UNDEAD", "artifact_name": "詛咒碎刃", "artifact_tier": "relic"},
+    {"id": "2H_REPEATINGCROSSBOW_UNDEAD", "name": "哀泣複誦者", "cat": "戰士鐵匠鋪", "subcat": "十字弓", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_REPEATINGCROSSBOW_UNDEAD", "artifact_name": "十字弓遺失零件", "artifact_tier": "rune"},
+    {"id": "2H_DUALCROSSBOW_HELL", "name": "電光施放者", "cat": "戰士鐵匠鋪", "subcat": "十字弓", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DUALCROSSBOW_HELL", "artifact_name": "地獄弩箭", "artifact_tier": "soul"},
+    {"id": "2H_CROSSBOWLARGE_MORGANA", "name": "圍城之弓", "cat": "戰士鐵匠鋪", "subcat": "十字弓", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_CROSSBOWLARGE_MORGANA", "artifact_name": "迷惑弩箭", "artifact_tier": "relic"},
+    {"id": "2H_KNUCKLES_KEEPER", "name": "巨熊拳套", "cat": "戰士鐵匠鋪", "subcat": "戰拳", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_KNUCKLES_KEEPER", "artifact_name": "巨熊守衛遺骸", "artifact_tier": "rune"},
+    {"id": "2H_KNUCKLES_HELL", "name": "地獄火之手", "cat": "戰士鐵匠鋪", "subcat": "戰拳", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_KNUCKLES_HELL", "artifact_name": "惡魔斷角", "artifact_tier": "soul"},
+    {"id": "2H_KNUCKLES_MORGANA", "name": "鴉擊皮帶手套", "cat": "戰士鐵匠鋪", "subcat": "戰拳", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_KNUCKLES_MORGANA", "artifact_name": "變形暗鴉金屬護甲", "artifact_tier": "relic"},
+    {"id": "2H_HALBERD_MORGANA", "name": "喚腐者", "cat": "戰士鐵匠鋪", "subcat": "斧", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_HALBERD_MORGANA", "artifact_name": "摩根娜斧槍首", "artifact_tier": "rune"},
+    {"id": "2H_SCYTHE_HELL", "name": "煉獄鐮刀", "cat": "戰士鐵匠鋪", "subcat": "斧", "recipe": {"PLANKS": 12, "METALBAR": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_SCYTHE_HELL", "artifact_name": "地獄鐮刃", "artifact_tier": "soul"},
+    {"id": "2H_DUALAXE_KEEPER", "name": "熊爪", "cat": "戰士鐵匠鋪", "subcat": "斧", "recipe": {"PLANKS": 12, "METALBAR": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DUALAXE_KEEPER", "artifact_name": "看守者斧首", "artifact_tier": "relic"},
+    {"id": "ARMOR_PLATE_UNDEAD", "name": "守墓者護甲", "cat": "戰士鐵匠鋪", "subcat": "板甲護甲", "recipe": {"METALBAR": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_PLATE_UNDEAD", "artifact_name": "古代環鏈", "artifact_tier": "rune"},
+    {"id": "ARMOR_PLATE_HELL", "name": "惡魔護甲", "cat": "戰士鐵匠鋪", "subcat": "板甲護甲", "recipe": {"METALBAR": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_PLATE_HELL", "artifact_name": "惡魔金屬護甲", "artifact_tier": "soul"},
+    {"id": "ARMOR_PLATE_KEEPER", "name": "審判者護甲", "cat": "戰士鐵匠鋪", "subcat": "板甲護甲", "recipe": {"METALBAR": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_PLATE_KEEPER", "artifact_name": "防腐皮草", "artifact_tier": "relic"},
+    {"id": "SHOES_PLATE_UNDEAD", "name": "守墓者長靴", "cat": "戰士鐵匠鋪", "subcat": "板甲長靴", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_PLATE_UNDEAD", "artifact_name": "古代綁帶", "artifact_tier": "rune"},
+    {"id": "SHOES_PLATE_HELL", "name": "惡魔長靴", "cat": "戰士鐵匠鋪", "subcat": "板甲長靴", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_PLATE_HELL", "artifact_name": "惡魔內襯", "artifact_tier": "soul"},
+    {"id": "SHOES_PLATE_KEEPER", "name": "審判者長靴", "cat": "戰士鐵匠鋪", "subcat": "板甲長靴", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_PLATE_KEEPER", "artifact_name": "烙印綁帶", "artifact_tier": "relic"},
+    {"id": "HEAD_PLATE_UNDEAD", "name": "守墓者頭盔", "cat": "戰士鐵匠鋪", "subcat": "板甲頭盔", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_PLATE_UNDEAD", "artifact_name": "古代襯墊", "artifact_tier": "rune"},
+    {"id": "HEAD_PLATE_HELL", "name": "惡魔頭盔", "cat": "戰士鐵匠鋪", "subcat": "板甲頭盔", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_PLATE_HELL", "artifact_name": "惡魔殘片", "artifact_tier": "soul"},
+    {"id": "HEAD_PLATE_KEEPER", "name": "審判者頭盔", "cat": "戰士鐵匠鋪", "subcat": "板甲頭盔", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_PLATE_KEEPER", "artifact_name": "刻顱襯墊", "artifact_tier": "relic"},
+    {"id": "MAIN_ROCKMACE_KEEPER", "name": "基岩錘矛", "cat": "戰士鐵匠鋪", "subcat": "錘矛", "recipe": {"METALBAR": 16, "CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_ROCKMACE_KEEPER", "artifact_name": "符文原石", "artifact_tier": "rune"},
+    {"id": "MAIN_MACE_HELL", "name": "夢魘錘矛", "cat": "戰士鐵匠鋪", "subcat": "錘矛", "recipe": {"METALBAR": 16, "CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_MACE_HELL", "artifact_name": "煉獄錘矛首", "artifact_tier": "soul"},
+    {"id": "2H_MACE_MORGANA", "name": "卡姆蘭錘矛", "cat": "戰士鐵匠鋪", "subcat": "錘矛", "recipe": {"METALBAR": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_MACE_MORGANA", "artifact_name": "注魔錘矛首", "artifact_tier": "relic"},
+    {"id": "2H_HAMMER_UNDEAD", "name": "墓鎚", "cat": "戰士鐵匠鋪", "subcat": "鎚", "recipe": {"METALBAR": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_HAMMER_UNDEAD", "artifact_name": "古代鎚首", "artifact_tier": "rune"},
+    {"id": "2H_DUALHAMMER_HELL", "name": "鍛造鎚", "cat": "戰士鐵匠鋪", "subcat": "鎚", "recipe": {"METALBAR": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DUALHAMMER_HELL", "artifact_name": "地獄鎚首", "artifact_tier": "soul"},
+    {"id": "2H_RAM_KEEPER", "name": "守林者", "cat": "戰士鐵匠鋪", "subcat": "鎚", "recipe": {"METALBAR": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_RAM_KEEPER", "artifact_name": "刻紋原木", "artifact_tier": "relic"},
+]
+
+EQUIPMENT_DEFINITIONS.extend(ARTIFACT_EQUIPMENT_DEFINITIONS)
+
+ARTIFACT_TIER_LABELS = {
+    "rune": "符文神器",
+    "soul": "魂石神器",
+    "relic": "遺跡神器",
+}
+
+ENCHANT_MAT_TYPES = {
+    "RUNE": "符文",
+    "SOUL": "魂石",
+    "RELIC": "遺跡",
+}
+
 # 材料類別與顯示名稱
 MATERIAL_TYPES = {
     "PLANKS": "木材",
@@ -249,6 +354,54 @@ def get_all_material_ids():
             mat_ids[(mat_type, tier)] = get_material_api_id(mat_type, tier)
     return mat_ids
 
+def get_artifact_api_id(artifact_id: str, tier: str) -> str:
+    """根據階級 (例如 '6.2') 與神器基礎 ID 生成神器元件 API ID (神器本身無附魔後綴)"""
+    base_tier = str(tier).split(".")[0]
+    return f"T{base_tier}_{artifact_id}"
+
+def get_all_artifact_items():
+    """獲取全部 84 款神器在 T4~T8 五個基礎階級下的 420 項神器元件清單"""
+    items = []
+    seen = set()
+    for eq in EQUIPMENT_DEFINITIONS:
+        art_id = eq.get("artifact_id")
+        if not art_id:
+            continue
+        art_tier = eq.get("artifact_tier", "rune")
+        for base_t in [4, 5, 6, 7, 8]:
+            api_id = f"T{base_t}_{art_id}"
+            if api_id in seen:
+                continue
+            seen.add(api_id)
+            items.append({
+                "api_id": api_id,
+                "artifact_id": art_id,
+                "artifact_name": eq.get("artifact_name", art_id),
+                "artifact_tier": art_tier,
+                "artifact_tier_label": ARTIFACT_TIER_LABELS.get(art_tier, "神器"),
+                "base_tier": base_t,
+                "tier_label": f"T{base_t}",
+                "cat": eq["cat"],
+                "subcat": eq["subcat"],
+                "equip_base_id": eq["id"],
+                "equip_name": eq["name"],
+            })
+    return items
+
+def get_all_enchant_material_ids():
+    """獲取 T4~T8 符文、魂石、遺跡共 15 項附魔材料清單"""
+    items = []
+    for mat_type, mat_name in ENCHANT_MAT_TYPES.items():
+        for base_t in [4, 5, 6, 7, 8]:
+            items.append({
+                "api_id": f"T{base_t}_{mat_type}",
+                "mat_type": mat_type,
+                "mat_name": mat_name,
+                "base_tier": base_t,
+                "tier_label": f"T{base_t}",
+            })
+    return items
+
 def get_equipment_rune_requirement(recipe: dict) -> int:
     """
     計算裝備在神器工坊 (Artifact Foundry) 由 .0 升級為 .1 所需之符石數量。
@@ -262,14 +415,21 @@ def get_equipment_rune_requirement(recipe: dict) -> int:
     return total_mats * 12
 
 def get_all_equipment_items():
-    """獲取全部 80 項裝備在 20 個階級下的完整清單 (共 1600 項)"""
+    """獲取全部 164 項裝備（80 無神器 + 84 三階神器）在 20 個階級下的完整清單 (共 3280 項)"""
     load_definitions_from_excel()
     all_items = []
     for eq in EQUIPMENT_DEFINITIONS:
         rune_count = get_equipment_rune_requirement(eq["recipe"])
+        is_artifact = bool(eq.get("is_artifact") and eq.get("artifact_id"))
+        art_id = eq.get("artifact_id") or ""
+        art_name = eq.get("artifact_name") or ""
+        art_tier = eq.get("artifact_tier") or ""
         for tier in TIERS:
             api_id = get_equipment_api_id(eq["id"], tier)
+            art_api_id = get_artifact_api_id(art_id, tier) if is_artifact else ""
             recipe_readable = " + ".join([f"{count} {MATERIAL_TYPES[m]}" for m, count in eq["recipe"].items()])
+            if is_artifact and art_name:
+                recipe_readable = f"{recipe_readable} + 1 {art_name}"
             all_items.append({
                 "api_id": api_id,
                 "base_id": eq["id"],
@@ -279,7 +439,13 @@ def get_all_equipment_items():
                 "subcat": eq["subcat"],
                 "recipe": eq["recipe"],
                 "recipe_str": recipe_readable,
-                "rune_count": rune_count
+                "rune_count": rune_count,
+                "is_artifact": is_artifact,
+                "artifact_id": art_id,
+                "artifact_name": art_name,
+                "artifact_tier": art_tier,
+                "artifact_tier_label": ARTIFACT_TIER_LABELS.get(art_tier, ""),
+                "artifact_api_id": art_api_id,
             })
     return all_items
 
@@ -535,19 +701,24 @@ def get_item_focus_cost(
             if sib.get("subcat") == subcat and (not cat or sib.get("cat") == cat)
         ]
         if siblings:
+            non_art_sibs = [s for s in siblings if not s.get("is_artifact")]
+            art_sibs = [s for s in siblings if s.get("is_artifact")]
             if item_specs_map is not None:
-                mutual_spec_sum = sum(
-                    max(0, min(100, int(item_specs_map.get(sib["id"], i_spec))))
-                    for sib in siblings
+                mutual_eff = sum(
+                    max(0, min(100, int(item_specs_map.get(sib["id"], i_spec)))) * 30
+                    for sib in non_art_sibs
+                ) + sum(
+                    max(0, min(100, int(item_specs_map.get(sib["id"], 0)))) * 15
+                    for sib in art_sibs
                 )
             else:
-                mutual_spec_sum = len(siblings) * i_spec
+                mutual_eff = len(non_art_sibs) * i_spec * 30
         else:
-            mutual_spec_sum = i_spec
+            mutual_eff = i_spec * 30
     else:
-        mutual_spec_sum = i_spec
+        mutual_eff = i_spec * 30
 
-    eff = (m_spec * 30) + (i_spec * 250) + (mutual_spec_sum * 30)
+    eff = (m_spec * 30) + (i_spec * 250) + mutual_eff
 
     # 官方減免指數曲線：每 10,000 點效率減半
     ratio = 0.5 ** (eff / 10000.0)

@@ -15,18 +15,18 @@
   - `pricing_engine.py`：純量化計算模組（零網路/檔案 I/O），封裝雙軌利潤診斷、7 天掛單消化與近期低谷模型、向下相容多重擲骰期望價、防卡單安全批量、訂單簿滑價演算法與皇家 6 大城加成公式。
   - `scanner.py`：薄協調層（`MarketScanner`），整合 `AODPClient`、`pricing_engine` 與本地 `data/materials_cache.json` 持久化與手動覆寫鎖定。
 - **裝備資料庫 (Constants Database)**：
-  - `items_database.py`：包含 1600 件裝備配方全集（覆蓋 T4.0~T8.3 全品項）、原料對照與城市加成矩陣。
+  - `items_database.py`：包含 164 款裝備線（80 款無神器 + 84 款三階常規神器：符文/魂石/遺跡，覆蓋 T4.0~T8.3 共 3,280 件品項）、420 款 T4~T8 神器元件（0% RRR 返還）、15 款符文/魂石/遺跡附魔石、原料對照與城市加成矩陣。
 - **數據持久化 (Data Store)**：
   - `data/specs.json`：使用者自定義專精等級與手續費配置（自動持久化保存）。
   - `ledger_manager.py`、`data/ledger.db`（SQLite 主儲存，首次自動自 `data/記帳.xlsx` 一次性遷移）：歷史交易與記帳本紀錄，並支援 `/api/export-excel` 按需匯出 `記帳.xlsx`。
 - **前端交互介面 (Frontend UI)**：
-  - `static/index.html`（純 HTML 模板，鎖定 Vue `3.5.47`）+ `static/css/app.css` + 原生 ES Modules（`static/js/api.js`, `utils.js`, `state.js`, `specs.js`, `ledger.js`, `radar.js`, `royal.js`, `batch.js`, `mammoth.js`, `main.js`），整合：
-    1. 黑市雷達 (Black Market Radar)
-    2. 皇家城市製造分頁 (Royal Crafting)
-    3. 猛獁之路任務樹 (Mammoth Road - 360M 進度試算)
-    4. 分城批量採購單 (Batch Purchasing Splitter)
-    5. 跨城原物料與裝備行情
-    6. 專精與成本試算器
+  - `static/index.html`（純 HTML 模板，鎖定 Vue `3.5.47`，左側可收合側邊欄導覽架構）+ `static/css/app.css` + 原生 ES Modules（`static/js/api.js`, `utils.js`, `state.js`, `specs.js`, `ledger.js`, `radar.js`, `royal.js`, `batch.js`, `mammoth.js`, `main.js`），整合：
+    1. 紅城黑市製造雷達 (Black Market Radar，支援無神器/三階神器篩選)
+    2. 皇家城市製造分頁 (Royal Crafting，支援「黑市出貨」與「預估市價幾幾折賣出 (EMV 批發)」雙銷售渠道與手動鎖定 EMV)
+    3. 全城查價網 (Multi-City Price Checker：80 款精煉原料 + 420 款神器元件 7 城比價矩陣 + 15 款附魔石，支援搜尋、手動鎖價與盤口深度)
+    4. 分城批量採購單 (Batch Purchasing Splitter，含神器 0% 返還精算)
+    5. 猛獁之路任務樹 (Mammoth Road - 360M 進度試算)、記帳本與專精星盤
+    6. 側邊欄預留「藥水煉金」與「資源精煉」模組擴充入口
 
 ---
 

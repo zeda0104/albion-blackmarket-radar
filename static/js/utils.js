@@ -475,8 +475,35 @@ export const matchItemCategory = (item, target) => {
   return false;
 };
 
+export const MARKET_CITIES = [
+  { id: 'Fort Sterling', short: '白城', zh: '白城 (Fort Sterling)', badgeClass: 'bg-sky-950 text-sky-300 border-sky-700/60' },
+  { id: 'Martlock', short: '藍城', zh: '藍城 (Martlock)', badgeClass: 'bg-blue-950 text-blue-300 border-blue-700/60' },
+  { id: 'Lymhurst', short: '綠城', zh: '綠城 (Lymhurst)', badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-700/60' },
+  { id: 'Thetford', short: '紫城', zh: '紫城 (Thetford)', badgeClass: 'bg-purple-950 text-purple-300 border-purple-700/60' },
+  { id: 'Bridgewatch', short: '黃城', zh: '黃城 (Bridgewatch)', badgeClass: 'bg-amber-950 text-amber-300 border-amber-700/60' },
+  { id: 'Caerleon', short: '紅城', zh: '紅城 (Caerleon)', badgeClass: 'bg-red-950 text-red-300 border-red-700/60' },
+  { id: 'Brecilien', short: '迷霧城', zh: '迷霧城 (Brecilien)', badgeClass: 'bg-teal-950 text-teal-300 border-teal-700/60' },
+];
+
+export const getArtifactTierBadgeClass = (artTier) => {
+  if (artTier === 'rune') return 'bg-sky-950/90 text-sky-300 border border-sky-700/70';
+  if (artTier === 'soul') return 'bg-rose-950/90 text-rose-300 border border-rose-700/70';
+  if (artTier === 'relic') return 'bg-purple-950/90 text-purple-300 border border-purple-700/70';
+  return 'bg-gray-800 text-gray-300 border border-gray-700';
+};
+
+export const getArtifactTierShortLabel = (artTier) => {
+  if (artTier === 'rune') return '符文';
+  if (artTier === 'soul') return '魂石';
+  if (artTier === 'relic') return '遺跡';
+  return '神器';
+};
+
 export const getRoyalItemCost = (item, isFocus, forceRune = null) => {
   if (!item) return 0;
+  const isArt = !!item.is_artifact;
+  const artCost = isArt ? (item.artifact_royal_price || 0) : 0;
+  if (isArt && artCost <= 0) return 0;
   const useRune = (forceRune !== null && forceRune !== undefined)
     ? !!(forceRune && item.rune_enchant && item.rune_enchant.applicable)
     : !!(item.rune_enchant && item.rune_enchant.royal_is_cheaper);
@@ -489,7 +516,7 @@ export const getRoyalItemCost = (item, isFocus, forceRune = null) => {
   const rrr = isFocus
     ? (item.royal_rrr_focus || 0.479)
     : (item.royal_rrr_no_focus || 0.248);
-  return Math.round(raw * (1.0 - rrr));
+  return Math.round(raw * (1.0 - rrr)) + artCost;
 };
 
 // 模擬在工坊返還機制下，持有 initialMats 份材料循環製作，最多可製作幾件裝備

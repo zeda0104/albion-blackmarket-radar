@@ -892,9 +892,9 @@ class TestChecklist24Fixes(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("?v=20261216a", html)
-        self.assertNotIn("?v=20261214a", html)
-        self.assertIn("黑市製造利潤計算機", html)
+        self.assertIn("?v=20261217a", html)
+        self.assertNotIn("?v=20261216a", html)
+        self.assertIn("量化製造與查價網", html)
         self.assertIn("radarEmptyDiagnostics", html)
         self.assertIn("materialsMissingQuoteCount", html)
 
@@ -912,6 +912,121 @@ class TestChecklist24Fixes(unittest.TestCase):
             utils_js = f.read()
         self.assertIn("export const formatSignedNumber", utils_js)
         self.assertIn("export const getProfitTextClass", utils_js)
+
+
+class TestArtifactsEmvAndPriceChecker(unittest.TestCase):
+    def test_artifact_definitions_and_zero_rrr_pricing(self):
+        self.assertEqual(len(items_database.ARTIFACT_EQUIPMENT_DEFINITIONS), 84)
+        all_eqs = items_database.get_all_equipment_items()
+        self.assertEqual(len(all_eqs), 164 * 20)
+        all_arts = items_database.get_all_artifact_items()
+        self.assertEqual(len(all_arts), 84 * 5)
+
+        # Pick 2H_BOW_KEEPER (巴頓之弓, 32 PLANKS + 1 ARTEFACT_2H_BOW_KEEPER) at T4.0
+        badon = next(e for e in all_eqs if e["api_id"] == "T4_2H_BOW_KEEPER")
+        self.assertTrue(badon["is_artifact"])
+        self.assertEqual(badon["artifact_api_id"], "T4_ARTEFACT_2H_BOW_KEEPER")
+
+        mat_dict = {
+            ("PLANKS", "4.0"): {
+                "mat_type": "PLANKS",
+                "tier": "4.0",
+                "caerleon_price": 100,
+                "available_qty": 320,
+                "refining_price": 100,
+                "refining_available_qty": 320,
+                "refining_city_zh": "白城",
+            }
+        }
+        art_map = {
+            "T4_ARTEFACT_2H_BOW_KEEPER": {
+                "api_id": "T4_ARTEFACT_2H_BOW_KEEPER",
+                "caerleon_price": 50000,
+                "best_royal_price": 40000,
+                "best_royal_city": "Lymhurst",
+                "best_royal_city_zh": "綠城",
+            }
+        }
+        cfg = SimpleNamespace(
+            inner_spec=100, outer_spec=100, food="kraken",
+            tax=0.04, order_fee=0.025, sell_mode="order",
+            rrr_no_focus=0.152, rrr_focus=0.479, journal_mode="off",
+            safe_batch_pct=0.15, safe_batch_cap=50, bubble_threshold=0.35,
+            mastery_specs={}, item_specs={},
+        )
+        entry = pricing_engine.build_equipment_entry(
+            eq=badon,
+            mat_dict=mat_dict,
+            bm_prices={"T4_2H_BOW_KEEPER": {"prices": {1: 80000}, "dates": {1: "2026-12-16T00:00:00"}}},
+            bm_history={"T4_2H_BOW_KEEPER": {"total_7d_vol": 70, "daily_avg_vol": 10.0, "avg_price_7d": 80000, "common_7d_avg": 80000, "recent_avg_price": 80000, "recent_vol": 20, "liquidity_rating": "中流通", "by_q": {}}},
+            journal_prices={},
+            rune_prices_map={},
+            cfg=cfg,
+            artifact_price_map=art_map,
+            royal_emv_prices={"T4_2H_BOW_KEEPER": {"emv_price": 90000, "emv_city_count": 4, "emv_updated_at": "2026-12-16T00:00:00", "emv_city_prices": {}}},
+        )
+        # Refined mats = 32 * 100 = 3200; Red City NF = round(3200 * 0.848) + 50000 = 2714 + 50000 = 52714
+        # Royal (Lymhurst 24.8%) NF = round(3200 * 0.752) + 40000 = 2406 + 40000 = 42406
+        self.assertEqual(entry["cost_no_focus"], round(3200 * (1 - 0.152)) + 50000)
+        self.assertEqual(entry["royal_cost_no_focus"], round(3200 * (1 - 0.248)) + 40000)
+        self.assertEqual(entry["emv_price"], 90000)
+        self.assertEqual(entry["emv_source"], "royal_median")
+
+        # Missing artifact price -> craftable_qty == 0 and missing_materials tracks ARTIFACT
+        missing_res = pricing_engine.compute_equipment_materials(
+            badon["recipe"], "4.0", mat_dict, artifact_info=badon, artifact_price_map={}
+        )
+        self.assertEqual(missing_res["craftable_qty"], 0)
+        self.assertEqual(missing_res["royal_craftable_qty"], 0)
+        self.assertTrue(any(m["mat_type"] == "ARTIFACT" for m in missing_res["missing_materials"]))
+        self.assertTrue(any(m["mat_type"] == "ARTIFACT" for m in missing_res["royal_missing_materials"]))
+
+    def test_royal_emv_median_outlier_filtering_and_manual_artifact_price(self):
+        mock_payload = [
+            {"item_id": "T4_2H_BOW", "city": "Black Market", "quality": 1, "buy_price_max": 12000, "buy_price_max_date": "2026-12-16T00:00:00"},
+            {"item_id": "T4_2H_BOW", "city": "Fort Sterling", "quality": 1, "sell_price_min": 10000, "sell_price_min_date": "2026-12-16T00:00:00"},
+            {"item_id": "T4_2H_BOW", "city": "Lymhurst", "quality": 1, "sell_price_min": 10500, "sell_price_min_date": "2026-12-16T01:00:00"},
+            {"item_id": "T4_2H_BOW", "city": "Martlock", "quality": 1, "sell_price_min": 11000, "sell_price_min_date": "2026-12-16T01:00:00"},
+            # Extreme troll outlier > 3x median must be filtered out
+            {"item_id": "T4_2H_BOW", "city": "Bridgewatch", "quality": 1, "sell_price_min": 999999, "sell_price_min_date": "2026-12-16T01:00:00"},
+        ]
+        mock_resp = mock.MagicMock(status_code=200)
+        mock_resp.json.return_value = mock_payload
+        client = aodp_client.AODPClient("east", http_get_override=lambda u, timeout=12: mock_resp)
+        bm, emv = client.fetch_equipment_prices_combined(["T4_2H_BOW"], include_royal_emv=True)
+        self.assertEqual(bm["T4_2H_BOW"]["prices"][1], 12000)
+        self.assertEqual(emv["T4_2H_BOW"]["emv_price"], 10500)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_art_file = scanner_module.ARTIFACTS_CACHE_FILE
+            scanner_module.ARTIFACTS_CACHE_FILE = os.path.join(tmp, "artifacts_cache.json")
+            try:
+                s = MarketScanner("east")
+                s.artifacts_cache = [{
+                    "api_id": "T4_ARTEFACT_2H_BOW_KEEPER",
+                    "artifact_name": "雕飾白骨",
+                    "city_prices": {c: {"sell_min": 0, "buy_max": 0, "updated_at": ""} for c in aodp_client.ALL_MARKET_CITIES},
+                }]
+                updated = s.update_manual_artifact_price("T4_ARTEFACT_2H_BOW_KEEPER", "Lymhurst", 35000)
+                self.assertIsNotNone(updated)
+                self.assertEqual(updated["best_royal_price"], 35000)
+                self.assertEqual(updated["best_royal_city"], "Lymhurst")
+                self.assertTrue(updated["best_royal_is_manual"])
+            finally:
+                scanner_module.ARTIFACTS_CACHE_FILE = old_art_file
+
+    def test_healthz_and_new_ui_markers(self):
+        hz = app.healthz()
+        self.assertTrue(hz["ok"])
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("sidebarCollapsed", html)
+        self.assertIn("royalSellChannel", html)
+        self.assertIn("royalEmvDiscountPct", html)
+        self.assertIn("priceCheckerTab", html)
+        self.assertIn("coming_potion", html)
+        self.assertIn("coming_refine", html)
 
 
 if __name__ == "__main__":

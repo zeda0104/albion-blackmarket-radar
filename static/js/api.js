@@ -50,6 +50,18 @@ export function apiSaveManualMaterialPrice(payload) {
   });
 }
 
+export function apiRefreshArtifacts() {
+  return apiFetch('/api/artifacts/refresh', { method: 'POST', cache: 'no-store' });
+}
+
+export function apiSaveManualArtifactPrice(payload) {
+  return apiFetch('/api/artifacts/manual-price', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function apiFetchMarketDepth(payload) {
   return apiFetch('/api/market-depth', {
     method: 'POST',

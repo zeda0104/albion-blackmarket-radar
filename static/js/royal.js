@@ -1,7 +1,7 @@
-// 皇家城市製造分頁狀態、選品排序與量化指標
-import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261216a';
+// 皇家城市製造分頁狀態、選品排序與量化指標（支援黑市出貨 & 預估市價折數批發）
+import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261217a';
 
-export function useRoyal(state, radar) {
+export function useRoyal(state, radar, specs = null) {
   const { computed } = window.Vue;
   const {
     equipments,
@@ -18,10 +18,18 @@ export function useRoyal(state, radar) {
     royalSelectedWorkshops,
     royalSelectedMajorTiers,
     royalSelectedEnchants,
+    royalArtifactFilter,
     royalOnlyCraftable,
     royalCurrentPage,
     royalPageSize,
     royalPageInput,
+    royalSellChannel,
+    royalEmvDiscountPct,
+    royalEmvTaxPct,
+    customEmvPrices,
+    editingEmvId,
+    editingEmvPrice,
+    copyTextWithFeedback,
   } = state;
 
   const {
@@ -59,16 +67,95 @@ export function useRoyal(state, radar) {
     return equipments.value.filter(e => (e.royal_craftable_qty !== undefined ? e.royal_craftable_qty >= 1 : e.royal_is_depth_sufficient !== false)).length;
   });
 
+  const getRoyalBaseEmv = (item) => {
+    if (!item) return 0;
+    const custom = Number((customEmvPrices.value || {})[item.api_id] || 0);
+    if (custom > 0) return custom;
+    return Number(item.emv_price || 0);
+  };
+
+  const getRoyalEmvSourceInfo = (item) => {
+    if (!item) return { label: '無估價', badgeClass: 'bg-gray-800 text-gray-400 border-gray-700', isManual: false };
+    const custom = Number((customEmvPrices.value || {})[item.api_id] || 0);
+    if (custom > 0) {
+      return { label: '手動EMV', badgeClass: 'bg-amber-950/90 text-amber-300 border-amber-700/70', isManual: true };
+    }
+    if (item.emv_source === 'royal_median') {
+      return {
+        label: `皇家${item.emv_city_count || 1}城中位`,
+        badgeClass: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/60',
+        isManual: false,
+      };
+    }
+    if (item.emv_source === 'bm_fallback') {
+      return { label: '黑市估價', badgeClass: 'bg-sky-950/80 text-sky-300 border-sky-700/60', isManual: false };
+    }
+    return { label: '無估價', badgeClass: 'bg-gray-800 text-gray-400 border-gray-700', isManual: false };
+  };
+
+  const getRoyalEffectiveTaxPct = () => {
+    if (royalSellChannel.value === 'emv_discount') {
+      return Math.max(0, Number(royalEmvTaxPct.value || 0));
+    }
+    return effectiveTaxPct.value;
+  };
+
+  const getRoyalEffectiveSellPrice = (item) => {
+    if (!item) return 0;
+    if (royalSellChannel.value === 'emv_discount') {
+      const emv = getRoyalBaseEmv(item);
+      if (emv <= 0) return 0;
+      const pct = Math.max(1, Math.min(200, Number(royalEmvDiscountPct.value || 80)));
+      return Math.round(emv * (pct / 100.0));
+    }
+    return getItemPrice(item);
+  };
+
+  const startEditEmv = (item) => {
+    if (!item) return;
+    editingEmvId.value = item.api_id;
+    editingEmvPrice.value = getRoyalBaseEmv(item) || null;
+  };
+
+  const cancelEditEmv = () => {
+    editingEmvId.value = null;
+    editingEmvPrice.value = null;
+  };
+
+  const saveCustomEmv = (item, clear = false) => {
+    if (!item) return;
+    const next = { ...(customEmvPrices.value || {}) };
+    if (clear) {
+      delete next[item.api_id];
+      customEmvPrices.value = next;
+      cancelEditEmv();
+      if (specs && specs.saveSpecsToFile) specs.saveSpecsToFile(false);
+      copyTextWithFeedback(`已清除 ${item.name} 手動預估市價，恢復自動估算`, 'EMV 已重設');
+      return;
+    }
+    const val = Math.round(Number(editingEmvPrice.value || 0));
+    if (val <= 0) return;
+    next[item.api_id] = val;
+    customEmvPrices.value = next;
+    cancelEditEmv();
+    if (specs && specs.saveSpecsToFile) specs.saveSpecsToFile(false);
+    copyTextWithFeedback(`${item.name} 預估市價已設為 ${val.toLocaleString()} 銀幣`, 'EMV 已鎖定');
+  };
+
   const getRoyalSafeBatchInfo = (item) => {
     if (!item) {
       return { qty: 0, baseQty: 0, capitalCap: 0, craftableCap: 0, limitReason: '', formulaText: '' };
     }
+    // 預估市價折賣為玩家/公會整批收購，不受黑市日均銷量歸零限制
+    const effDailyVol = royalSellChannel.value === 'emv_discount'
+      ? Math.max(item.daily_avg_vol || 0, Math.max(10, Number(royalBatchQty.value || 20)))
+      : (item.daily_avg_vol || 0);
     return computeSafeBatchBreakdown({
-      dailyVol: item.daily_avg_vol || 0,
+      dailyVol: effDailyVol,
       unitCost: getRoyalItemCost(item, costMode.value === 'focus'),
       unitProfit: getRoyalItemProfit(item),
       craftableQty: item.royal_craftable_qty,
-      bubbleRisk: item.bubble_risk || 'stable',
+      bubbleRisk: royalSellChannel.value === 'emv_discount' ? 'stable' : (item.bubble_risk || 'stable'),
       safeBatchPct: state.safeBatchPct.value || 0.15,
       safeBatchCap: state.safeBatchCap.value,
     });
@@ -79,11 +166,11 @@ export function useRoyal(state, radar) {
   const canAddRoyalBatch = (item) => getRoyalItemProfit(item) > 0 && getRoyalSafeBatchQty(item) > 0;
 
   const getRoyalItemProfit = (item) => {
-    const p = getItemPrice(item);
+    const p = getRoyalEffectiveSellPrice(item);
     if (p <= 0) return 0;
     const cost = getRoyalItemCost(item, costMode.value === 'focus');
     if (cost <= 0) return 0;
-    const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
+    const feeFactor = 1.0 - (getRoyalEffectiveTaxPct() / 100.0);
     const subsidy = getItemJournalSubsidy(item);
     return Math.round(p * feeFactor - cost + subsidy);
   };
@@ -191,25 +278,25 @@ export function useRoyal(state, radar) {
   };
 
   const countRoyalNoFocus = computed(() => {
+    const feeFactor = 1.0 - (getRoyalEffectiveTaxPct() / 100.0);
     return equipments.value.filter(e => {
-      const p = getItemPrice(e);
+      const p = getRoyalEffectiveSellPrice(e);
       if (p <= 0) return false;
       const cost = getRoyalItemCost(e, false);
       if (cost <= 0) return false;
-      const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
       const subsidy = getItemJournalSubsidy(e);
       return Math.round(p * feeFactor - cost + subsidy) > 0;
     }).length;
   });
 
   const countRoyalFocus = computed(() => {
+    const feeFactor = 1.0 - (getRoyalEffectiveTaxPct() / 100.0);
     return equipments.value.filter(e => {
-      const p = getItemPrice(e);
+      const p = getRoyalEffectiveSellPrice(e);
       if (p <= 0) return false;
       const costNoFocus = getRoyalItemCost(e, false);
       const costFocus = getRoyalItemCost(e, true);
       if (costFocus <= 0) return false;
-      const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
       const subsidy = getItemJournalSubsidy(e);
       const profitNoFocus = Math.round(p * feeFactor - costNoFocus + subsidy);
       const profitFocus = Math.round(p * feeFactor - costFocus + subsidy);
@@ -218,12 +305,12 @@ export function useRoyal(state, radar) {
   });
 
   const countRoyalFocusTotal = computed(() => {
+    const feeFactor = 1.0 - (getRoyalEffectiveTaxPct() / 100.0);
     return equipments.value.filter(e => {
-      const p = getItemPrice(e);
+      const p = getRoyalEffectiveSellPrice(e);
       if (p <= 0) return false;
       const costFocus = getRoyalItemCost(e, true);
       if (costFocus <= 0) return false;
-      const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
       const subsidy = getItemJournalSubsidy(e);
       return Math.round(p * feeFactor - costFocus + subsidy) > 0;
     }).length;
@@ -240,9 +327,18 @@ export function useRoyal(state, radar) {
 
   const activeRoyalFilterTags = computed(() => {
     const tags = [];
+    if (royalSellChannel.value === 'emv_discount') {
+      tags.push(`銷售渠道：預估市價 ${royalEmvDiscountPct.value}% 批發 (稅 ${royalEmvTaxPct.value}%)`);
+    } else {
+      tags.push('銷售渠道：黑市出貨');
+    }
     tags.push(royalOnlyCraftable.value ? '僅看產地現貨可造' : '含產地缺料裝備');
     tags.push(state.royalProfitFilter.value === 'all' ? '含虧損・無單品項' : '僅看可賺');
     tags.push(costMode.value === 'focus' ? '計算模式：下專注' : '計算模式：無專注');
+    if (royalArtifactFilter.value !== 'all') {
+      const artMap = { non_artifact: '僅無神器', artifact: '全部神器', rune: '符文神器', soul: '魂石神器', relic: '遺跡神器' };
+      tags.push(`神器:${artMap[royalArtifactFilter.value] || royalArtifactFilter.value}`);
+    }
     if (selectedRoyalCity.value !== 'all') tags.push(`城市:${selectedRoyalCity.value}`);
     if (royalSelectedWorkshops.value && royalSelectedWorkshops.value.length > 0) {
       tags.push(`工坊:${royalSelectedWorkshops.value.join('+')}`);
@@ -346,6 +442,14 @@ export function useRoyal(state, radar) {
       list = list.filter(e => e.tier === royalSelectedTier.value || ('T' + e.tier) === royalSelectedTier.value);
     }
 
+    if (royalArtifactFilter.value === 'non_artifact') {
+      list = list.filter(e => !e.is_artifact);
+    } else if (royalArtifactFilter.value === 'artifact') {
+      list = list.filter(e => !!e.is_artifact);
+    } else if (['rune', 'soul', 'relic'].includes(royalArtifactFilter.value)) {
+      list = list.filter(e => e.is_artifact && e.artifact_tier === royalArtifactFilter.value);
+    }
+
     if (state.royalProfitFilter.value !== 'all') {
       list = list.filter(e => getRoyalItemProfit(e) > 0);
     }
@@ -355,6 +459,7 @@ export function useRoyal(state, radar) {
       list = list.filter(e =>
         e.name.toLowerCase().includes(q) ||
         e.subcat.toLowerCase().includes(q) ||
+        (e.artifact_name && e.artifact_name.toLowerCase().includes(q)) ||
         (e.royal_city_zh && e.royal_city_zh.toLowerCase().includes(q)) ||
         e.tier.includes(q)
       );
@@ -365,7 +470,7 @@ export function useRoyal(state, radar) {
       const bStock = (b.royal_craftable_qty === undefined || b.royal_craftable_qty === null || b.royal_craftable_qty > 0) ? 1 : 0;
       if (aStock !== bStock) return bStock - aStock;
 
-      if (royalSortBy.value === 'royal_potential_desc' || royalSortBy.value === 'royal_safe_batch_desc') {
+      if (royalSellChannel.value !== 'emv_discount' && (royalSortBy.value === 'royal_potential_desc' || royalSortBy.value === 'royal_safe_batch_desc')) {
         const aHasVol = (a.daily_avg_vol || 0) > 0 ? 1 : 0;
         const bHasVol = (b.daily_avg_vol || 0) > 0 ? 1 : 0;
         if (aHasVol !== bHasVol) return bHasVol - aHasVol;
@@ -418,9 +523,9 @@ export function useRoyal(state, radar) {
           e.tier.includes(q)
         )
       : equipments.value;
-    const feeFactor = 1.0 - (effectiveTaxPct.value / 100.0);
+    const feeFactor = 1.0 - (getRoyalEffectiveTaxPct() / 100.0);
     const calcProfit = (e, isFocus) => {
-      const p = getItemPrice(e);
+      const p = getRoyalEffectiveSellPrice(e);
       if (p <= 0) return -1;
       const cost = getRoyalItemCost(e, isFocus);
       if (cost <= 0) return -1;
@@ -463,6 +568,13 @@ export function useRoyal(state, radar) {
     resetRoyalEnchants,
     countRoyalCraftableItems,
     countRoyalProfitableCraftable,
+    getRoyalBaseEmv,
+    getRoyalEmvSourceInfo,
+    getRoyalEffectiveTaxPct,
+    getRoyalEffectiveSellPrice,
+    startEditEmv,
+    cancelEditEmv,
+    saveCustomEmv,
     getRoyalSafeBatchInfo,
     getRoyalSafeBatchQty,
     canAddRoyalBatch,

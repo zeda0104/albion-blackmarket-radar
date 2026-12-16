@@ -1,6 +1,6 @@
 // 專精配置、多重擲骰品質機率、專注效率 FCE 與系統備份還原
-import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261216a';
-import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261216a';
+import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261217a';
+import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261217a';
 
 export function useSpecs(state, ledger, hooks = {}) {
   const { computed, watch } = window.Vue;
@@ -13,6 +13,10 @@ export function useSpecs(state, ledger, hooks = {}) {
     userBaseCapital,
     mammothTarget,
     customRunePrices,
+    customEmvPrices,
+    royalSellChannel,
+    royalEmvDiscountPct,
+    royalEmvTaxPct,
     equipments,
     equipmentDefinitions,
     specsWorkshop,
@@ -44,6 +48,10 @@ export function useSpecs(state, ledger, hooks = {}) {
           user_base_capital: userBaseCapital.value,
           mammoth_target: mammothTarget.value,
           rune_custom_prices: customRunePrices.value,
+          custom_emv_prices: customEmvPrices.value,
+          royal_sell_channel: royalSellChannel.value,
+          royal_emv_discount: royalEmvDiscountPct.value,
+          royal_emv_tax: royalEmvTaxPct.value,
           updated_at: ts,
         };
         const res = await apiSaveSpecs(payload);
@@ -116,6 +124,19 @@ export function useSpecs(state, ledger, hooks = {}) {
               if (hooks.recomputeEquipment) {
                 equipments.value.forEach(hooks.recomputeEquipment);
               }
+            }
+            if (data.custom_emv_prices && typeof data.custom_emv_prices === 'object') {
+              customEmvPrices.value = { ...customEmvPrices.value, ...data.custom_emv_prices };
+              localStorage.setItem('albion_custom_emv_prices', JSON.stringify(customEmvPrices.value));
+            }
+            if (data.royal_sell_channel) {
+              royalSellChannel.value = data.royal_sell_channel;
+            }
+            if (data.royal_emv_discount !== undefined && data.royal_emv_discount !== null) {
+              royalEmvDiscountPct.value = Number(data.royal_emv_discount);
+            }
+            if (data.royal_emv_tax !== undefined && data.royal_emv_tax !== null) {
+              royalEmvTaxPct.value = Number(data.royal_emv_tax);
             }
             if (serverTs > 0) {
               localStorage.setItem('albion_specs_updated_at', String(serverTs));

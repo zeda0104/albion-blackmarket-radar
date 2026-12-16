@@ -87,14 +87,29 @@ def verify_write_access(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     def background_first_scan():
-        print("[系統] 正在抓取最新市場行情...")
-        scanner.run_full_scan()
-        print("[系統] 市場行情已更新完畢。")
-        
+        if os.environ.get("RENDER") or os.environ.get("PORT"):
+            time.sleep(2.0)
+        try:
+            print("[系統] 正在抓取最新市場行情...")
+            scanner.run_full_scan()
+            print("[系統] 市場行情已更新完畢。")
+        except Exception as e:
+            print(f"[警告] 初次背景市場掃描異常: {e}")
+
     threading.Thread(target=background_first_scan, daemon=True).start()
     yield
 
 app = FastAPI(title="阿爾比恩黑市製造利潤計算機", lifespan=lifespan)
+
+
+@app.get("/healthz")
+def healthz():
+    """輕量雲端健康檢查端點（無鎖、零 I/O，確保 Render 喚醒瞬間通過探針）"""
+    return {
+        "ok": True,
+        "scanning": scanner.is_scanning,
+        "items": len(scanner.equipment_cache),
+    }
 
 
 @app.middleware("http")
@@ -207,6 +222,8 @@ def get_radar_data():
         "custom_rune_prices": getattr(scanner, "custom_rune_prices", {}),
         "quality_stats": calculate_quality_chances(scanner.inner_spec, scanner.outer_spec, scanner.food, False),
         "materials": scanner.materials_cache,
+        "artifacts": scanner.artifacts_cache,
+        "enchant_mats": scanner.enchant_mats_cache,
         "equipments": scanner.equipment_cache,
         "equipment_definitions": EQUIPMENT_DEFINITIONS
     }
@@ -300,13 +317,50 @@ def set_manual_material_price(req: ManualMaterialPriceRequest):
 
 @app.get("/api/materials")
 def get_materials():
-    """獲取跨城材料行情資料與時效狀態"""
+    """獲取跨城材料、神器元件與附魔石行情資料與時效狀態"""
     if not scanner.materials_cache:
         scanner.load_materials_cache()
+    if not scanner.artifacts_cache:
+        scanner.load_artifacts_cache()
     return {
         "success": True,
         "materials": scanner.materials_cache,
-        "count": len(scanner.materials_cache)
+        "artifacts": scanner.artifacts_cache,
+        "enchant_mats": scanner.enchant_mats_cache,
+        "count": len(scanner.materials_cache),
+        "artifacts_count": len(scanner.artifacts_cache),
+    }
+
+
+class ManualArtifactPriceRequest(BaseModel):
+    api_id: str
+    city: str = "Fort Sterling"
+    price: int
+
+
+@app.post("/api/artifacts/refresh")
+def refresh_artifacts():
+    """獨立快速刷新 420 款神器元件與符文/魂石/遺跡全城行情"""
+    return scanner.refresh_artifacts_only()
+
+
+@app.post("/api/artifacts/manual-price", dependencies=[Depends(verify_write_access)])
+def set_manual_artifact_price(req: ManualArtifactPriceRequest):
+    """手動覆寫單項神器元件於指定城市的直購價格"""
+    try:
+        updated = scanner.update_manual_artifact_price(
+            api_id=req.api_id,
+            city=req.city,
+            price=req.price,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if updated is None:
+        raise HTTPException(status_code=404, detail="找不到對應的神器元件項目")
+    return {
+        "success": True,
+        "artifact": updated,
+        "artifacts": scanner.artifacts_cache,
     }
 
 @app.get("/api/ledger")
@@ -359,6 +413,10 @@ class SpecsRequest(BaseModel):
     user_base_capital: Optional[int] = None
     mammoth_target: Optional[int] = None
     rune_custom_prices: Optional[Dict[str, Optional[int]]] = {}
+    custom_emv_prices: Optional[Dict[str, int]] = {}
+    royal_sell_channel: Optional[str] = None
+    royal_emv_discount: Optional[float] = None
+    royal_emv_tax: Optional[float] = None
     updated_at: Optional[int] = None
 
 @app.get("/api/specs")

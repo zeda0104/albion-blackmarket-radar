@@ -29,7 +29,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=20261216a">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261217a">
 </head>
 <body class="min-h-screen">
   <!-- 啟動載入與舊快取防黑屏診斷畫面 -->
@@ -51,19 +51,33 @@
       <span>{{ copiedTip }}</span>
     </div>
     
-    <!-- 頂部導航列 (#7 手機版不截斷標題為單字) -->
+    <!-- 頂部狀態與動作列 (搭配左側可收合側邊欄) -->
     <header class="bg-albion-panel border-b border-albion-border sticky top-0 z-50">
-      <div class="max-w-[1680px] w-full mx-auto px-3 sm:px-4 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+      <div class="w-full px-3 sm:px-4 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         
-        <div class="flex items-center space-x-2 sm:space-x-3 min-w-0">
+        <div class="flex items-center space-x-2 sm:space-x-2.5 min-w-0">
+          <!-- 行動版抽屜選單鈕 -->
+          <button @click="mobileSidebarOpen = !mobileSidebarOpen"
+                  class="lg:hidden px-2 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-200 border border-albion-border text-xs font-bold shrink-0"
+                  title="開啟功能導覽側欄">
+            ☰
+          </button>
+          <!-- 桌面版側欄收合鈕 -->
+          <button @click="sidebarCollapsed = !sidebarCollapsed"
+                  class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded bg-albion-card hover:bg-albion-hover text-gray-300 hover:text-white border border-albion-border text-xs shrink-0 transition"
+                  :title="sidebarCollapsed ? '展開左側導覽欄' : '收合左側導覽欄 (放大表格寬度)'">
+            {{ sidebarCollapsed ? '▶' : '◀' }}
+          </button>
           <span class="text-base sm:text-xl shrink-0">⚔️</span>
           <h1 class="text-sm sm:text-base font-bold text-white whitespace-nowrap">
-            <span class="hidden sm:inline">阿爾比恩 </span>黑市製造利潤計算機
+            <span class="hidden sm:inline">阿爾比恩 </span>量化製造與查價網
           </h1>
           <span class="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800/60 font-medium whitespace-nowrap shrink-0">
             {{ serverNameText }}
           </span>
-          <span class="text-xs text-gray-400 hidden lg:inline whitespace-nowrap shrink-0">4.0 ~ 8.3 無神器</span>
+          <span class="text-[11px] px-2 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50 hidden xl:inline whitespace-nowrap shrink-0">
+            4.0 ~ 8.3 全裝備＋三階神器
+          </span>
         </div>
 
         <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
@@ -94,73 +108,165 @@
         </div>
 
       </div>
-
-      <!-- 分頁標籤 -->
-      <div class="max-w-[1680px] w-full mx-auto px-3 sm:px-4 flex space-x-2 border-t border-albion-border/40 text-xs overflow-x-auto">
-        <button @click="currentTab = 'quest'"
-                :class="currentTab === 'quest' ? 'text-amber-400 border-amber-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap bg-amber-950/20 rounded-t">
-          <span>🦣 猛獁之路任務</span>
-          <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800/60 font-mono font-bold">
-            {{ mammothProgressPct }}%
-          </span>
-        </button>
-
-        <button @click="currentTab = 'radar'"
-                :class="currentTab === 'radar' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
-          <span>🎯 紅城製造利潤</span>
-          <span v-if="isLoadingRadar" class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300">...</span>
-          <span v-else-if="equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300" title="目前篩選條件下可顯示件數">
-            {{ filteredEquipments.length }}
-          </span>
-        </button>
-
-        <!-- 🏰 皇家城市製造 TAB -->
-        <button @click="currentTab = 'royal'"
-                :class="currentTab === 'royal' ? 'text-amber-400 border-amber-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap bg-amber-950/20 rounded-t">
-          <span>🏰 皇家城市製造</span>
-          <span v-if="isLoadingRadar" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-300">...</span>
-          <span v-else-if="equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-300 border border-amber-700/50 font-bold" title="目前篩選條件下可顯示件數">
-            {{ filteredRoyalEquipments.length }}
-          </span>
-        </button>
-
-        <button @click="currentTab = 'batch'"
-                :class="currentTab === 'batch' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
-          <span>📋 批量採購清單</span>
-          <span v-if="batchList.length" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-600 text-white font-bold">
-            {{ batchList.length }}
-          </span>
-        </button>
-
-        <button @click="currentTab = 'materials'"
-                :class="currentTab === 'materials' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
-          <span>📦 跨城材料行情</span>
-        </button>
-
-        <button @click="currentTab = 'ledger'"
-                :class="currentTab === 'ledger' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
-          <span>📔 記帳本</span>
-          <span v-if="ledgerRecords.length" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300">
-            {{ ledgerRecords.length }}
-          </span>
-        </button>
-
-        <button @click="currentTab = 'specs'"
-                :class="currentTab === 'specs' ? 'text-indigo-400 border-indigo-500 border-b-2 font-bold' : 'text-gray-400 hover:text-gray-200'"
-                class="px-3 sm:px-4 py-2 transition flex items-center space-x-1.5 shrink-0 whitespace-nowrap">
-          <span>🎯 專精配置</span>
-        </button>
-      </div>
     </header>
 
-    <!-- 主內容區 -->
-    <main class="flex-1 max-w-[1680px] w-full mx-auto px-4 py-5 space-y-4">
+    <!-- 行動版側邊欄遮罩 -->
+    <div v-if="mobileSidebarOpen"
+         @click="mobileSidebarOpen = false"
+         class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden"></div>
+
+    <!-- 主版面容器：左側可收合側邊欄 + 右側主內容區 -->
+    <div class="flex flex-1 min-h-0 relative">
+      <aside class="fixed lg:sticky top-14 left-0 z-40 h-[calc(100vh-3.5rem)] bg-albion-panel border-r border-albion-border flex flex-col justify-between transition-all duration-200 overflow-y-auto shrink-0"
+             :class="[
+               sidebarCollapsed ? 'lg:w-16' : 'lg:w-60',
+               mobileSidebarOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full lg:translate-x-0'
+             ]">
+        <nav class="p-2.5 space-y-4 text-xs">
+          <!-- 分組 1：製造套利中心 -->
+          <div class="space-y-1">
+            <div v-if="!sidebarCollapsed" class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+              製造套利中心
+            </div>
+            <button @click="currentTab = 'radar'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '紅城黑市製造利潤' : ''"
+                    :class="currentTab === 'radar' ? 'bg-indigo-600/25 text-indigo-300 border-indigo-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">🎯</span>
+                <span v-if="!sidebarCollapsed" class="truncate">紅城黑市製造</span>
+              </span>
+              <span v-if="!sidebarCollapsed && equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 font-mono">
+                {{ filteredEquipments.length }}
+              </span>
+            </button>
+
+            <button @click="currentTab = 'royal'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '皇家城市製造 (黑市 / 預估市價折賣)' : ''"
+                    :class="currentTab === 'royal' ? 'bg-amber-600/25 text-amber-300 border-amber-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">🏰</span>
+                <span v-if="!sidebarCollapsed" class="truncate">皇家城市製造</span>
+              </span>
+              <span v-if="!sidebarCollapsed && equipments.length" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-700/50 font-mono">
+                {{ filteredRoyalEquipments.length }}
+              </span>
+            </button>
+
+            <button @click="currentTab = 'coming_potion'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '藥水煉金（預留擴充）' : ''"
+                    :class="currentTab === 'coming_potion' ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/50 font-bold' : 'text-gray-400 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">🧪</span>
+                <span v-if="!sidebarCollapsed" class="truncate">藥水煉金</span>
+              </span>
+              <span v-if="!sidebarCollapsed" class="text-[9px] px-1.5 py-0.2 rounded bg-gray-800 text-gray-400 border border-gray-700">規劃中</span>
+            </button>
+
+            <button @click="currentTab = 'coming_refine'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '資源精煉（預留擴充）' : ''"
+                    :class="currentTab === 'coming_refine' ? 'bg-sky-600/20 text-sky-300 border-sky-500/50 font-bold' : 'text-gray-400 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">⚒️</span>
+                <span v-if="!sidebarCollapsed" class="truncate">資源精煉</span>
+              </span>
+              <span v-if="!sidebarCollapsed" class="text-[9px] px-1.5 py-0.2 rounded bg-gray-800 text-gray-400 border border-gray-700">規劃中</span>
+            </button>
+          </div>
+
+          <!-- 分組 2：全城查價網 -->
+          <div class="space-y-1 pt-2 border-t border-albion-border/50">
+            <div v-if="!sidebarCollapsed" class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+              全城查價網
+            </div>
+            <button @click="currentTab = 'materials'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '全城查價網 (精煉材料 / 神器元件 / 附魔石)' : ''"
+                    :class="currentTab === 'materials' ? 'bg-purple-600/25 text-purple-300 border-purple-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">🔍</span>
+                <span v-if="!sidebarCollapsed" class="truncate">全城查價網</span>
+              </span>
+              <span v-if="!sidebarCollapsed" class="text-[10px] px-1.5 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-700/50 font-mono">
+                {{ materials.length + artifacts.length }}
+              </span>
+            </button>
+          </div>
+
+          <!-- 分組 3：作戰與財務 -->
+          <div class="space-y-1 pt-2 border-t border-albion-border/50">
+            <div v-if="!sidebarCollapsed" class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+              作戰與財務管理
+            </div>
+            <button @click="currentTab = 'batch'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '批量採購清單' : ''"
+                    :class="currentTab === 'batch' ? 'bg-emerald-600/25 text-emerald-300 border-emerald-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">📋</span>
+                <span v-if="!sidebarCollapsed" class="truncate">批量採購清單</span>
+              </span>
+              <span v-if="!sidebarCollapsed && batchList.length" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-600 text-white font-bold font-mono">
+                {{ batchList.length }}
+              </span>
+            </button>
+
+            <button @click="currentTab = 'ledger'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '交易記帳本' : ''"
+                    :class="currentTab === 'ledger' ? 'bg-indigo-600/25 text-indigo-300 border-indigo-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">📔</span>
+                <span v-if="!sidebarCollapsed" class="truncate">交易記帳本</span>
+              </span>
+              <span v-if="!sidebarCollapsed && ledgerRecords.length" class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 font-mono">
+                {{ ledgerRecords.length }}
+              </span>
+            </button>
+
+            <button @click="currentTab = 'quest'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '猛獁之路任務 (360M)' : ''"
+                    :class="currentTab === 'quest' ? 'bg-amber-600/25 text-amber-300 border-amber-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">🦣</span>
+                <span v-if="!sidebarCollapsed" class="truncate">猛獁之路任務</span>
+              </span>
+              <span v-if="!sidebarCollapsed" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800/60 font-mono font-bold">
+                {{ mammothProgressPct }}%
+              </span>
+            </button>
+
+            <button @click="currentTab = 'specs'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '專精與星盤配置' : ''"
+                    :class="currentTab === 'specs' ? 'bg-indigo-600/25 text-indigo-300 border-indigo-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
+                    class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
+              <span class="flex items-center space-x-2.5 min-w-0">
+                <span class="text-base shrink-0">⚙️</span>
+                <span v-if="!sidebarCollapsed" class="truncate">專精星盤配置</span>
+              </span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- 側欄底部資訊卡 -->
+        <div v-if="!sidebarCollapsed" class="p-3 m-2.5 rounded-lg bg-albion-card/70 border border-albion-border/70 text-[10px] text-gray-400 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-gray-300 font-semibold">資料庫規模</span>
+            <span class="font-mono text-indigo-300">{{ equipments.length || 3280 }} 件</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-gray-400">上次更新</span>
+            <span class="font-mono text-gray-300">{{ lastScanTime ? formatTime(lastScanTime) : '載入中' }}</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主內容區 -->
+      <main class="flex-1 min-w-0 max-w-[1680px] w-full mx-auto px-3 sm:px-5 py-4 space-y-4">
 
       <!-- ================= 1. 黑市製造利潤 TAB ================= -->
       <div v-show="currentTab === 'radar'" class="space-y-4">
@@ -536,6 +642,24 @@
                 .3 (聖物/紫)
               </button>
             </div>
+
+            <!-- 第三層：神器裝備篩選 -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-gray-400 mr-1 shrink-0 font-medium">神器:</span>
+              <button v-for="opt in [
+                        {v: 'all', l: '全部裝備'},
+                        {v: 'non_artifact', l: '無神器'},
+                        {v: 'artifact', l: '✨ 全部神器'},
+                        {v: 'rune', l: '🔵 符文神器'},
+                        {v: 'soul', l: '🔴 魂石神器'},
+                        {v: 'relic', l: '🟣 遺跡神器'}
+                      ]" :key="'rad_art_' + opt.v"
+                      @click="artifactFilter = opt.v"
+                      :class="artifactFilter === opt.v ? 'bg-purple-600 text-white font-bold shadow-sm ring-1 ring-purple-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
+                      class="px-2 py-0.5 rounded transition">
+                {{ opt.l }}
+              </button>
+            </div>
           </div>
 
           <!-- 關鍵參數：搜尋、計算模式(按鈕組)、排序(推薦3項)、現貨可造 (收單基準綁定7日均價，狀態過濾綁定只看賺錢) -->
@@ -755,6 +879,12 @@
                         <div>
                           <div class="flex items-center space-x-1.5">
                             <span class="font-bold text-white">{{ item.name.replace('T' + item.tier + ' ', '') }}</span>
+                            <span v-if="item.is_artifact"
+                                  class="text-[9px] px-1 py-0.2 rounded font-bold shrink-0"
+                                  :class="getArtifactTierBadgeClass(item.artifact_tier)"
+                                  :title="`神器元件：${item.artifact_name} (不吃返還率 RRR)，紅城直購價 ${formatNumber(item.artifact_caerleon_price || 0)} 銀`">
+                              ✨ {{ getArtifactTierShortLabel(item.artifact_tier) }}
+                            </span>
                             <!-- 一鍵複製遊戲中文名稱 -->
                             <button @click.stop="copyTextWithFeedback(item.name.replace('T' + item.tier + ' ', ''), '已複製名稱')"
                                     title="點擊複製中文名稱 (Ctrl+V直接在遊戲市場搜尋)"
@@ -1398,6 +1528,85 @@
           </div>
         </div>
 
+        <!-- 🏷️ 銷售渠道切換器（黑市出貨 vs 以預估市價幾幾折賣出） -->
+        <div class="bg-gradient-to-r from-indigo-950/50 via-albion-panel to-amber-950/40 border border-indigo-500/40 rounded-xl p-3 space-y-2.5 text-xs shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center flex-wrap gap-2">
+              <span class="font-bold text-white flex items-center space-x-1.5">
+                <span>🛒</span>
+                <span>選擇銷售渠道:</span>
+              </span>
+              <div class="inline-flex rounded-lg p-0.5 bg-albion-dark border border-albion-border">
+                <button @click="royalSellChannel = 'black_market'"
+                        :class="royalSellChannel === 'black_market' ? 'bg-amber-600 text-white font-bold shadow' : 'text-gray-400 hover:text-white'"
+                        class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
+                  <span>🏴</span>
+                  <span>黑市出貨 (Black Market)</span>
+                </button>
+                <button @click="royalSellChannel = 'emv_discount'"
+                        :class="royalSellChannel === 'emv_discount' ? 'bg-emerald-600 text-white font-bold shadow' : 'text-gray-400 hover:text-white'"
+                        class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
+                  <span>🏷️</span>
+                  <span>預估市價幾幾折賣出 (EMV 批發)</span>
+                </button>
+              </div>
+            </div>
+            <div class="text-[11px] font-mono text-gray-300">
+              <template v-if="royalSellChannel === 'emv_discount'">
+                實收公式: <span class="text-emerald-300 font-bold">預估市價 × {{ royalEmvDiscountPct }}%</span>
+                <span v-if="royalEmvTaxPct > 0" class="text-amber-300"> × (1 - {{ royalEmvTaxPct }}%稅)</span>
+                <span v-else class="text-emerald-400"> (0% 免稅當面交易)</span>
+              </template>
+              <template v-else>
+                目前依據黑市 {{ benchmarkLabel }}，扣除 {{ effectiveTaxPct }}% 市場稅費
+              </template>
+            </div>
+          </div>
+
+          <!-- 預估市價折數設定條 -->
+          <div v-if="royalSellChannel === 'emv_discount'"
+               class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-indigo-500/25">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-emerald-300 font-bold">賣出折數:</span>
+              <div class="inline-flex rounded p-0.5 bg-albion-dark border border-albion-border">
+                <button v-for="d in [70, 75, 80, 85, 90]" :key="'disc_' + d"
+                        @click="royalEmvDiscountPct = d"
+                        :class="Number(royalEmvDiscountPct) === d ? 'bg-emerald-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                        class="px-2 py-0.5 rounded font-mono transition">
+                  {{ d % 10 === 0 ? (d / 10) + '折' : d + '折' }} ({{ d }}%)
+                </button>
+              </div>
+              <div class="flex items-center space-x-1 bg-albion-dark border border-emerald-700/60 rounded px-2 py-0.5">
+                <span class="text-gray-400">自訂:</span>
+                <input type="number" min="10" max="150" step="1" v-model.number="royalEmvDiscountPct"
+                       class="w-14 bg-transparent text-emerald-300 font-mono font-bold text-right focus:outline-none">
+                <span class="text-emerald-400 font-mono">%</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-amber-300 font-bold">交易稅費:</span>
+              <div class="inline-flex rounded p-0.5 bg-albion-dark border border-albion-border">
+                <button v-for="t in [{v: 0, l: '0% 免稅'}, {v: 4, l: '4% 直售'}, {v: 6.5, l: '6.5% 掛單'}]" :key="'emv_tax_' + t.v"
+                        @click="royalEmvTaxPct = t.v"
+                        :class="Number(royalEmvTaxPct) === t.v ? 'bg-amber-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                        class="px-2 py-0.5 rounded font-mono transition">
+                  {{ t.l }}
+                </button>
+              </div>
+              <div class="flex items-center space-x-1 bg-albion-dark border border-amber-700/50 rounded px-2 py-0.5">
+                <input type="number" min="0" max="20" step="0.5" v-model.number="royalEmvTaxPct"
+                       class="w-12 bg-transparent text-amber-300 font-mono font-bold text-right focus:outline-none">
+                <span class="text-amber-400 font-mono">%</span>
+              </div>
+            </div>
+
+            <div class="text-[10px] text-gray-400 w-full">
+              💡 系統自動以「皇家五城最低賣價抗極端值中位數」近似遊戲內預估市價 (EMV)；若遊戲中看到的 EMV 不同，可直接點擊表格售價旁的 <b class="text-amber-300">✏️</b> 覆寫並自動記憶。
+            </div>
+          </div>
+        </div>
+
         <!-- 皇家六大城市快篩選條 (+迷霧城 Brecilien / 紅城基準對照說明 #17, #24) -->
         <div class="bg-albion-panel border border-albion-border rounded-lg p-2.5 space-y-2 text-xs shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1485,6 +1694,24 @@
                       :class="royalSelectedEnchants.includes('3') ? 'bg-purple-700 text-white font-bold shadow-sm ring-1 ring-purple-400' : 'bg-albion-card text-purple-400 hover:bg-albion-hover border border-purple-900/60'"
                       class="px-2 py-0.5 rounded font-mono transition">
                 .3 (聖物/紫)
+              </button>
+            </div>
+
+            <!-- 第三層：神器裝備篩選 -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-gray-400 mr-1 shrink-0 font-medium">神器:</span>
+              <button v-for="opt in [
+                        {v: 'all', l: '全部裝備'},
+                        {v: 'non_artifact', l: '無神器'},
+                        {v: 'artifact', l: '✨ 全部神器'},
+                        {v: 'rune', l: '🔵 符文神器'},
+                        {v: 'soul', l: '🔴 魂石神器'},
+                        {v: 'relic', l: '🟣 遺跡神器'}
+                      ]" :key="'royal_art_' + opt.v"
+                      @click="royalArtifactFilter = opt.v"
+                      :class="royalArtifactFilter === opt.v ? 'bg-purple-600 text-white font-bold shadow-sm ring-1 ring-purple-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
+                      class="px-2 py-0.5 rounded transition">
+                {{ opt.l }}
               </button>
             </div>
           </div>
@@ -1625,8 +1852,8 @@
               <div class="grid grid-cols-3 gap-2 pt-1 text-center font-mono bg-albion-card/60 rounded p-2 text-[11px]">
                 <div>
                   <div class="text-[9px] text-gray-400">單件淨利 (ROI)</div>
-                  <div class="font-bold" :class="getProfitTextClass(getRoyalItemProfit(item))">{{ getItemPrice(item) > 0 ? formatSignedNumber(getRoyalItemProfit(item)) : '-' }}</div>
-                  <div class="text-[9px]" :class="getProfitSubTextClass(getRoyalItemProfit(item))">{{ getItemPrice(item) > 0 ? `${getRoyalItemRoi(item)}%` : '-' }}</div>
+                  <div class="font-bold" :class="getProfitTextClass(getRoyalItemProfit(item))">{{ getRoyalEffectiveSellPrice(item) > 0 ? formatSignedNumber(getRoyalItemProfit(item)) : '-' }}</div>
+                  <div class="text-[9px]" :class="getProfitSubTextClass(getRoyalItemProfit(item))">{{ getRoyalEffectiveSellPrice(item) > 0 ? `${getRoyalItemRoi(item)}%` : '-' }}</div>
                 </div>
                 <div>
                   <div class="text-[9px] text-gray-400">安全批量利潤</div>
@@ -1660,7 +1887,9 @@
                   <th v-if="tableDensity === 'detail'" class="py-2.5 px-2 min-w-[130px]">隨身日誌產出</th>
                   <th v-if="tableDensity === 'detail'" class="py-2.5 px-2 text-right min-w-[110px]">產地原料採購</th>
                   <th class="py-2.5 px-2 text-right min-w-[110px]">皇家實質成本</th>
-                  <th class="py-2.5 px-2 text-right min-w-[110px]">黑市收購價</th>
+                  <th class="py-2.5 px-2 text-right min-w-[140px]">
+                    {{ royalSellChannel === 'emv_discount' ? `折後賣價 (${royalEmvDiscountPct}% EMV)` : '黑市收購價' }}
+                  </th>
                   <th class="py-2.5 px-2 text-right min-w-[120px]">皇家單件淨利 & ROI</th>
                   <th class="py-2.5 px-2 text-right min-w-[155px]">
                     🛡️ 安全批量可實現 / 自訂批量 <button @click.stop="openGlossary('realizable_vs_daily')" class="text-sky-400 hover:text-white ml-0.5">?</button>
@@ -1684,6 +1913,12 @@
                         <div>
                           <div class="flex items-center space-x-1.5">
                             <span class="font-bold text-white">{{ item.name.replace('T' + item.tier + ' ', '') }}</span>
+                            <span v-if="item.is_artifact"
+                                  class="text-[9px] px-1 py-0.2 rounded font-bold shrink-0"
+                                  :class="getArtifactTierBadgeClass(item.artifact_tier)"
+                                  :title="`神器元件：${item.artifact_name} (0%返還)，最低皇家城 ${item.artifact_royal_city_zh || '-'}：${formatNumber(item.artifact_royal_price || 0)} 銀`">
+                              ✨ {{ getArtifactTierShortLabel(item.artifact_tier) }}
+                            </span>
                             <button @click.stop="copyTextWithFeedback(item.name.replace('T' + item.tier + ' ', ''), '已複製名稱')"
                                     title="點擊複製中文名稱"
                                     class="p-0.5 rounded text-gray-400 hover:text-amber-300 hover:bg-albion-border/50 transition">
@@ -1759,7 +1994,7 @@
                       </div>
                     </td>
 
-                    <!-- 皇家實質成本 (依實際城市 RRR 計算與顯示 #17) -->
+                    <!-- 皇家實質成本 (依實際城市 RRR 計算與顯示 #17，含神器0%返還明細) -->
                     <td class="py-2.5 px-2 text-right whitespace-nowrap">
                       <div class="font-bold text-amber-300 text-xs">
                         {{ formatNumber(getRoyalItemCost(item, costMode === 'focus')) }}
@@ -1767,53 +2002,91 @@
                       <div class="text-[9px] text-gray-400 font-sans">
                         RRR: {{ ((costMode === 'focus' ? (item.royal_rrr_focus || 0.479) : (item.royal_rrr_no_focus || 0.248)) * 100).toFixed(1) }}%
                       </div>
-                    </td>
-
-                    <!-- 黑市收購價 (含時效性) -->
-                    <td class="py-2.5 px-2 text-right whitespace-nowrap">
-                      <div class="flex items-center justify-end space-x-1 font-mono">
-                        <span class="text-[9px] px-1 py-0.2 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block" :class="getPriceAgeBadgeClass(item.price_age_level)" :title="'買單時效: ' + (item.price_age_badge || '未知')">
-                          {{ item.price_age_badge || '未知' }}
-                        </span>
-                        <span class="font-bold" :class="isItemPriceFromHistory(item) ? 'text-amber-300' : (getItemPrice(item) > 0 ? 'text-white' : 'text-gray-500')">
-                          {{ getItemPrice(item) > 0 ? formatNumber(getItemPrice(item)) : '-' }}
-                        </span>
-                      </div>
-                      <div v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-sans flex items-center justify-end space-x-1 mt-0.5">
-                        <span class="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-normal">
-                          {{ qualityBenchmark === 'history_7d' ? '7天均價' : (qualityBenchmark === 'compat_safe' && item.bubble_risk === 'high_risk' ? '防暴漲' : '週均保底') }}
-                        </span>
-                        <span v-if="item.bubble_risk === 'trough'" class="px-1 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-800" :title="item.bubble_tip">
-                          低谷 {{ Math.round((item.bubble_ratio || 0) * 100) }}%
-                        </span>
-                        <span v-else-if="item.bubble_risk === 'high_risk'" class="px-1 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800" :title="item.bubble_tip">
-                          暴漲 +{{ Math.round((item.bubble_ratio || 0) * 100) }}%
-                        </span>
-                        <span v-else-if="item.compat_max_price > 0" class="text-gray-400 font-normal" :title="`現買單 ${formatNumber(item.compat_max_price)} 銀`">
-                          (現單{{ formatNumber(item.compat_max_price) }})
-                        </span>
-                        <span v-else class="text-gray-400 font-normal">(無即時單)</span>
-                      </div>
-                      <div v-else-if="item.bubble_risk && item.bubble_risk === 'high_risk'" class="text-[9px] text-rose-400 font-sans mt-0.5">
-                        <span>⚠️ 暴漲 +{{ Math.round((item.bubble_ratio || 0) * 100) }}%</span>
-                      </div>
-                      <div class="text-[10px] text-gray-400 font-sans" v-else-if="tableDensity === 'detail' && item.common_7d_avg > 0">
-                        週均 {{ formatNumber(item.common_7d_avg) }}
+                      <div v-if="item.is_artifact" class="text-[9px] text-purple-300 font-sans"
+                           :title="`${item.artifact_name} 在 ${item.artifact_royal_city_zh || '皇家城'} 最低價 (0%返還)`">
+                        ✨ {{ item.artifact_royal_price > 0 ? `${item.artifact_royal_city_zh}:${formatNumber(item.artifact_royal_price)}` : '缺神器價' }}
                       </div>
                     </td>
 
-                    <!-- 皇家單件淨利 & ROI (實收黑市買單 - 皇家實質成本 + 日誌補貼) -->
+                    <!-- 售價欄：依銷售渠道顯示「黑市收購價」或「預估市價幾幾折賣出」 -->
+                    <td class="py-2.5 px-2 text-right whitespace-nowrap" @click.stop>
+                      <template v-if="royalSellChannel === 'emv_discount'">
+                        <!-- 行內編輯手動 EMV -->
+                        <div v-if="editingEmvId === item.api_id" class="flex items-center justify-end space-x-1">
+                          <input type="number" min="1" v-model.number="editingEmvPrice"
+                                 @keyup.enter="saveCustomEmv(item)"
+                                 @keyup.esc="cancelEditEmv"
+                                 placeholder="預估市價"
+                                 class="w-24 px-1.5 py-0.5 bg-albion-card border border-emerald-500 rounded text-white text-right text-xs font-mono focus:outline-none">
+                          <button @click="saveCustomEmv(item)" class="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold" title="儲存手動 EMV">✓</button>
+                          <button v-if="getRoyalEmvSourceInfo(item).isManual" @click="saveCustomEmv(item, true)" class="px-1.5 py-0.5 rounded bg-amber-800 hover:bg-amber-700 text-amber-100 text-[10px] font-bold" title="恢復自動估算">🔄</button>
+                          <button @click="cancelEditEmv" class="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-[10px] font-bold">✕</button>
+                        </div>
+                        <template v-else>
+                          <div class="flex items-center justify-end space-x-1 font-mono">
+                            <span class="font-bold text-emerald-300 text-xs">
+                              {{ getRoyalEffectiveSellPrice(item) > 0 ? formatNumber(getRoyalEffectiveSellPrice(item)) : '-' }}
+                            </span>
+                            <button @click="startEditEmv(item)"
+                                    title="手動輸入遊戲內實際預估市價 (EMV)"
+                                    class="px-1 py-0.2 rounded bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-800/80 text-[9px] font-bold">✏️</button>
+                          </div>
+                          <div class="flex items-center justify-end space-x-1 mt-0.5 font-sans">
+                            <span class="text-[9px] px-1 py-0.2 rounded border" :class="getRoyalEmvSourceInfo(item).badgeClass">
+                              {{ getRoyalEmvSourceInfo(item).label }}
+                            </span>
+                            <span class="text-[9px] text-gray-400 font-mono">
+                              EMV {{ getRoyalBaseEmv(item) > 0 ? formatNumber(getRoyalBaseEmv(item)) : '-' }}
+                            </span>
+                          </div>
+                        </template>
+                      </template>
+                      <template v-else>
+                        <div class="flex items-center justify-end space-x-1 font-mono">
+                          <span class="text-[9px] px-1 py-0.2 rounded font-mono font-bold whitespace-nowrap shrink-0 inline-block" :class="getPriceAgeBadgeClass(item.price_age_level)" :title="'買單時效: ' + (item.price_age_badge || '未知')">
+                            {{ item.price_age_badge || '未知' }}
+                          </span>
+                          <span class="font-bold" :class="isItemPriceFromHistory(item) ? 'text-amber-300' : (getItemPrice(item) > 0 ? 'text-white' : 'text-gray-500')">
+                            {{ getItemPrice(item) > 0 ? formatNumber(getItemPrice(item)) : '-' }}
+                          </span>
+                        </div>
+                        <div v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-sans flex items-center justify-end space-x-1 mt-0.5">
+                          <span class="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-normal">
+                            {{ qualityBenchmark === 'history_7d' ? '7天均價' : (qualityBenchmark === 'compat_safe' && item.bubble_risk === 'high_risk' ? '防暴漲' : '週均保底') }}
+                          </span>
+                          <span v-if="item.bubble_risk === 'trough'" class="px-1 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-800" :title="item.bubble_tip">
+                            低谷 {{ Math.round((item.bubble_ratio || 0) * 100) }}%
+                          </span>
+                          <span v-else-if="item.bubble_risk === 'high_risk'" class="px-1 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800" :title="item.bubble_tip">
+                            暴漲 +{{ Math.round((item.bubble_ratio || 0) * 100) }}%
+                          </span>
+                          <span v-else-if="item.compat_max_price > 0" class="text-gray-400 font-normal" :title="`現買單 ${formatNumber(item.compat_max_price)} 銀`">
+                            (現單{{ formatNumber(item.compat_max_price) }})
+                          </span>
+                          <span v-else class="text-gray-400 font-normal">(無即時單)</span>
+                        </div>
+                        <div v-else-if="item.bubble_risk && item.bubble_risk === 'high_risk'" class="text-[9px] text-rose-400 font-sans mt-0.5">
+                          <span>⚠️ 暴漲 +{{ Math.round((item.bubble_ratio || 0) * 100) }}%</span>
+                        </div>
+                        <div class="text-[10px] text-gray-400 font-sans" v-else-if="tableDensity === 'detail' && item.common_7d_avg > 0">
+                          週均 {{ formatNumber(item.common_7d_avg) }}
+                        </div>
+                      </template>
+                    </td>
+
+                    <!-- 皇家單件淨利 & ROI -->
                     <td class="py-2.5 px-2 text-right whitespace-nowrap">
-                      <div v-if="getItemPrice(item) > 0">
+                      <div v-if="getRoyalEffectiveSellPrice(item) > 0">
                         <span class="font-bold text-sm" :class="getProfitTextClass(getRoyalItemProfit(item))">
                           {{ formatSignedNumber(getRoyalItemProfit(item)) }}
                         </span>
                         <span class="text-[10px] block font-bold" :class="getProfitSubTextClass(getRoyalItemProfit(item))">
                           ROI: {{ getRoyalItemRoi(item) }}%
-                          <span v-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-normal ml-0.5">(均價預估)</span>
+                          <span v-if="royalSellChannel === 'emv_discount'" class="text-[9px] text-emerald-400 font-normal ml-0.5">({{ royalEmvDiscountPct }}%折)</span>
+                          <span v-else-if="tableDensity === 'detail' && isItemPriceFromHistory(item)" class="text-[9px] text-amber-400 font-normal ml-0.5">(均價預估)</span>
                         </span>
                         <!-- 暴漲時顯示壓回均價後的預估淨利 -->
-                        <span v-if="item.bubble_risk === 'high_risk' && !isItemPriceFromHistory(item)" 
+                        <span v-if="royalSellChannel !== 'emv_discount' && item.bubble_risk === 'high_risk' && !isItemPriceFromHistory(item)" 
                               class="text-[9px] block font-mono" 
                               :class="getWeeklyAvgProfit(item, true) > 0 ? 'text-amber-300' : 'text-rose-400'"
                               :title="`若此裝備售價被壓回一週均價 (${formatNumber(item.common_7d_avg)} 銀)，單件利潤預計為 ${formatSignedNumber(getWeeklyAvgProfit(item, true))} 銀`">
@@ -2547,95 +2820,164 @@
 
       </div>
 
-    <div v-show="currentTab === 'materials'" class="space-y-4">
-        <!-- 頂部控制列 & 持久化時效狀態 -->
-        <div class="bg-albion-panel border border-albion-border rounded-lg p-3 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-bold text-white flex items-center space-x-2">
-                <span>📦 皇家大陸跨城原物料盤口 (加成精煉城 vs 紅城本地)</span>
-                <span class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-mono font-semibold flex items-center gap-1">
-                  💾 價格已自動永久保存
-                </span>
-              </h2>
-              <div class="text-xs text-gray-400 mt-0.5">
-                木材拉白城、皮革拉藍城、布料拉綠城、鐵錠拉紫城，享產地 36.7%~53.9% 精煉返還與最深現貨買賣盤！
+        <!-- ================= 全城查價網 TAB (精煉原料 + 420神器元件 + 附魔石) ================= -->
+        <div v-show="currentTab === 'materials'" class="space-y-4">
+          <!-- 查價網頂部：標題、分類頁籤、全域搜尋與獨立刷新 -->
+          <div class="bg-albion-panel border border-albion-border rounded-xl p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold text-white flex items-center space-x-2">
+                  <span>🔍 阿爾比恩全城查價網（七城橫向比價・手動鎖價・盤口深度）</span>
+                  <span class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-mono font-semibold">
+                    💾 報價自動持久化
+                  </span>
+                </h2>
+                <div class="text-xs text-gray-400 mt-0.5">
+                  整合精煉原料（80款）、三階神器元件（420款）、符文／魂石／遺跡（15款），並預留藥水草藥與精煉原礦分頁架構。
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button @click="refreshMaterials"
+                        :disabled="isRefreshingMaterials || isScanning"
+                        class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shadow flex items-center space-x-1.5 transition">
+                  <span :class="{'animate-spin inline-block': isRefreshingMaterials}">🔄</span>
+                  <span>{{ isRefreshingMaterials ? '更新原料中...' : '更新精煉原料' }}</span>
+                </button>
+                <button @click="refreshArtifacts"
+                        :disabled="isRefreshingArtifacts || isScanning"
+                        class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-bold shadow flex items-center space-x-1.5 transition">
+                  <span :class="{'animate-spin inline-block': isRefreshingArtifacts}">✨</span>
+                  <span>{{ isRefreshingArtifacts ? '更新神器中...' : '更新神器＆附魔石' }}</span>
+                </button>
               </div>
             </div>
-            
-            <div class="flex items-center space-x-2">
-              <span class="text-xs text-amber-300 font-mono hidden sm:inline">計價依據: 直購最低出售價</span>
-              <button @click="refreshMaterials" 
-                      :disabled="isRefreshingMaterials || isScanning"
-                      class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shadow flex items-center space-x-1.5 transition">
-                <span :class="{'animate-spin inline-block': isRefreshingMaterials}">🔄</span>
-                <span>{{ isRefreshingMaterials ? '正在刷新跨城行情...' : '主動更新跨城行情' }}</span>
-              </button>
+
+            <!-- 查價網分類切換 + 搜尋與階級篩選列 -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-albion-border/50 text-xs">
+              <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-albion-dark border border-albion-border gap-0.5">
+                <button @click="priceCheckerTab = 'refined'"
+                        :class="priceCheckerTab === 'refined' ? 'bg-amber-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                        class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
+                  <span>🪵 精煉原料</span>
+                  <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ materials.length }}</span>
+                </button>
+                <button @click="priceCheckerTab = 'artifacts'"
+                        :class="priceCheckerTab === 'artifacts' ? 'bg-purple-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                        class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
+                  <span>✨ 神器元件 (7城比價)</span>
+                  <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ artifacts.length }}</span>
+                </button>
+                <button @click="priceCheckerTab = 'enchant'"
+                        :class="priceCheckerTab === 'enchant' ? 'bg-sky-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                        class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
+                  <span>🔮 符文・魂石・遺跡</span>
+                  <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ enchantMats.length || 15 }}</span>
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 flex-1 justify-end min-w-[260px]">
+                <div class="relative flex-1 max-w-xs min-w-[180px]">
+                  <input type="text" v-model="priceCheckerSearch"
+                         placeholder="搜尋材料、神器名稱或對應裝備 (例: 熊爪, 驚魂箭矢)..."
+                         class="w-full px-3 py-1.5 pr-7 bg-albion-card border border-albion-border rounded-lg text-gray-200 placeholder-gray-500 focus:outline-none focus:border-purple-500">
+                  <button v-if="priceCheckerSearch" @click="priceCheckerSearch = ''"
+                          class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs">✕</button>
+                </div>
+
+                <div class="inline-flex rounded p-0.5 bg-albion-dark border border-albion-border">
+                  <button v-for="t in ['all', '4', '5', '6', '7', '8']" :key="'pc_t_' + t"
+                          @click="priceCheckerTier = t"
+                          :class="priceCheckerTier === t ? 'bg-indigo-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                          class="px-2 py-1 rounded font-mono transition">
+                    {{ t === 'all' ? '全階' : 'T' + t }}
+                  </button>
+                </div>
+              </div>
             </div>
+
+            <!-- 神器專屬子篩選列 -->
+            <div v-if="priceCheckerTab === 'artifacts'" class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-albion-border/30 text-xs">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-gray-400 font-medium">神器階級:</span>
+                <button v-for="at in [{v:'all',l:'全部'},{v:'rune',l:'🔵 符文'},{v:'soul',l:'🔴 魂石'},{v:'relic',l:'🟣 遺跡'}]" :key="'pc_at_' + at.v"
+                        @click="priceCheckerArtTier = at.v"
+                        :class="priceCheckerArtTier === at.v ? 'bg-purple-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
+                        class="px-2 py-0.5 rounded transition">{{ at.l }}</button>
+                <span class="text-gray-400 font-medium ml-2">工坊:</span>
+                <button v-for="ws in [{v:'all',l:'全部'},{v:'獵人小屋',l:'🏹 獵人'},{v:'法師之塔',l:'🔮 法師'},{v:'戰士鐵匠鋪',l:'⚔️ 戰士'}]" :key="'pc_ws_' + ws.v"
+                        @click="priceCheckerWorkshop = ws.v"
+                        :class="priceCheckerWorkshop === ws.v ? 'bg-indigo-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
+                        class="px-2 py-0.5 rounded transition">{{ ws.l }}</button>
+              </div>
+              <div class="text-[11px] font-mono text-purple-300">
+                <span v-if="artifactsRefreshMsg" class="text-amber-300 mr-2">{{ artifactsRefreshMsg }}</span>
+                篩選結果: <b>{{ filteredPriceCheckerArtifacts.length }}</b> 款 (全庫有報價 {{ artifactsQuotedCount }}/{{ artifacts.length }})
+              </div>
+            </div>
+
+            <!-- 精煉原料時效統計橫幅 -->
+            <template v-if="priceCheckerTab === 'refined'">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-albion-border/40 text-[11px]">
+                <div class="flex flex-wrap items-center gap-2 font-mono">
+                  <span class="text-gray-400">雙城時效 (新鮮門檻 ≤24小時 · 台北時間):</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[10px]"
+                        title="產地與紅城皆有賣單且均在 24 小時內更新">
+                    ⚡ 雙城新鮮(≤24h): {{ materialsFreshCount }} 款
+                  </span>
+                  <span class="px-1.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800 text-[10px]"
+                        title="產地精煉城賣單在 24 小時內更新">
+                    🏭 產地新鮮(≤24h): {{ materialsRefiningFreshCount }} 款
+                  </span>
+                  <span v-if="materialsMissingQuoteCount > 0" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600 text-[10px]">
+                    ❓ 缺報價: {{ materialsMissingQuoteCount }} 款
+                  </span>
+                  <span v-if="materialsStaleCount > 0" class="px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800 text-[10px]">
+                    ⚠️ 舊報價 1~3天: {{ materialsStaleCount }} 款
+                  </span>
+                  <span v-if="materialsExpiredCount > 0" class="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[10px] font-bold">
+                    🚨 過期報價 &gt;3天: {{ materialsExpiredCount }} 款
+                  </span>
+                  <span class="text-[10px] text-gray-500 font-sans">
+                    （註：缺報價與舊報價／過期可重疊，不可直接相加）
+                  </span>
+                </div>
+
+                <div v-if="materialsRefreshMsg" class="text-amber-300 font-mono text-[11px]">
+                  {{ materialsRefreshMsg }}
+                </div>
+              </div>
+
+              <div v-if="materialsMissingQuoteCount > 0" 
+                   class="bg-slate-900/70 border border-slate-600/60 rounded p-2 text-xs text-slate-200 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                  <span class="text-base">❓</span>
+                  <span>
+                    <strong>{{ materialsMissingQuoteCount }} 款缺報價</strong>（紅城缺賣單 {{ materialsMissingCaerleonCount }} 款、產地缺賣單 {{ materialsMissingRefiningCount }} 款）：您可點擊價格旁的 <strong>✏️</strong> 手動補填。
+                  </span>
+                </div>
+                <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0 text-amber-300">
+                  重抓報價
+                </button>
+              </div>
+
+              <div v-if="materialsExpiredCount > 0 || materialsStaleCount > 0" 
+                   class="bg-amber-950/30 border border-amber-700/50 rounded p-2 text-xs text-amber-300 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                  <span class="text-base">⚠️</span>
+                  <span>
+                    <strong>{{ (materialsStaleCount === 0 && materialsExpiredCount > 0) ? '舊報價提醒（超過 3 天未更新）' : (materialsExpiredCount === 0 ? '舊報價提醒（1～3 天前）' : '舊報價提醒（超過 24 小時）') }}</strong>：
+                    1～3 天前 <strong>{{ materialsStaleCount }} 款</strong>、超過 3 天前 <strong>{{ materialsExpiredCount }} 款</strong>（新鮮門檻 ≤24 小時）。
+                  </span>
+                </div>
+                <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0">
+                  立即更新
+                </button>
+              </div>
+            </template>
           </div>
 
-          <!-- 時效統計與超期提醒橫幅 (#5 明確註明缺報價與過期可重疊、不可直接相加；門檻用詞完全對齊) -->
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-albion-border/40 text-[11px]">
-            <div class="flex flex-wrap items-center gap-2 font-mono">
-              <span class="text-gray-400">雙城時效 (新鮮門檻 ≤24小時 · 台北時間):</span>
-              <span class="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[10px]"
-                    title="產地與紅城皆有賣單且均在 24 小時內更新">
-                ⚡ 雙城新鮮(≤24h): {{ materialsFreshCount }} 款
-              </span>
-              <span class="px-1.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800 text-[10px]"
-                    title="產地精煉城賣單在 24 小時內更新">
-                🏭 產地新鮮(≤24h): {{ materialsRefiningFreshCount }} 款
-              </span>
-              <span v-if="materialsMissingQuoteCount > 0" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600 text-[10px]">
-                ❓ 缺報價: {{ materialsMissingQuoteCount }} 款
-              </span>
-              <span v-if="materialsStaleCount > 0" class="px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800 text-[10px]">
-                ⚠️ 舊報價 1~3天: {{ materialsStaleCount }} 款
-              </span>
-              <span v-if="materialsExpiredCount > 0" class="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[10px] font-bold">
-                🚨 過期報價 &gt;3天: {{ materialsExpiredCount }} 款
-              </span>
-              <span class="text-[10px] text-gray-500 font-sans">
-                （註：缺報價與舊報價／過期可重疊，不可直接相加）
-              </span>
-            </div>
-
-            <div v-if="materialsRefreshMsg" class="text-amber-300 font-mono text-[11px]">
-              {{ materialsRefreshMsg }}
-            </div>
-          </div>
-
-          <!-- 缺報價提醒 (與舊報價嚴格分開) -->
-          <div v-if="materialsMissingQuoteCount > 0" 
-               class="bg-slate-900/70 border border-slate-600/60 rounded p-2 text-xs text-slate-200 flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="text-base">❓</span>
-              <span>
-                <strong>{{ materialsMissingQuoteCount }} 款缺報價</strong>（紅城缺賣單 {{ materialsMissingCaerleonCount }} 款、產地缺賣單 {{ materialsMissingRefiningCount }} 款）：目前市場暫無賣單或 AODP 尚未回報價格（與另一城過期可重疊，不可直接相加）；您可點擊價格旁的 <strong>✏️</strong> 手動補填。
-              </span>
-            </div>
-            <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0 text-amber-300">
-              重抓報價
-            </button>
-          </div>
-
-          <!-- 舊報價提醒 (標題與內文門檻完全一致) -->
-          <div v-if="materialsExpiredCount > 0 || materialsStaleCount > 0" 
-               class="bg-amber-950/30 border border-amber-700/50 rounded p-2 text-xs text-amber-300 flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="text-base">⚠️</span>
-              <span>
-                <strong>{{ (materialsStaleCount === 0 && materialsExpiredCount > 0) ? '舊報價提醒（超過 3 天未更新）' : (materialsExpiredCount === 0 ? '舊報價提醒（1～3 天前）' : '舊報價提醒（超過 24 小時）') }}</strong>：
-                1～3 天前 <strong>{{ materialsStaleCount }} 款</strong>、超過 3 天前 <strong>{{ materialsExpiredCount }} 款</strong>（新鮮門檻 ≤24 小時），建議點擊上方 <strong>【主動更新跨城行情】</strong> 同步最新價格。
-              </span>
-            </div>
-            <button @click="refreshMaterials" :disabled="isRefreshingMaterials" class="underline hover:text-white font-bold ml-2 shrink-0">
-              立即更新
-            </button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- 子視圖 A：精煉原料 4 欄卡片 (保留原有強大功能) -->
+          <div v-show="priceCheckerTab === 'refined'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div v-for="g in materialGroups" :key="g.name" class="bg-albion-panel border border-albion-border rounded-lg overflow-hidden">
             <div class="bg-albion-card px-3 py-2 border-b border-albion-border font-bold text-xs text-white flex justify-between items-center">
               <span>{{ g.icon }} {{ g.name }}</span>
@@ -2737,8 +3079,147 @@
               </div>
             </div>
           </div>
+          </div>
+
+          <!-- 子視圖 B：420 款三階神器元件 7 城比價網矩陣 -->
+          <div v-show="priceCheckerTab === 'artifacts'" class="bg-albion-panel border border-albion-border rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-albion-card text-gray-400 border-b border-albion-border font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3 min-w-[200px] sticky-col-name bg-albion-card">神器元件 / 對應裝備</th>
+                    <th class="py-2.5 px-2 text-right min-w-[100px] text-emerald-300">皇家最低直購</th>
+                    <th v-for="c in MARKET_CITIES" :key="'art_hdr_' + c.id" class="py-2.5 px-2 text-right min-w-[110px]">
+                      <span class="px-1.5 py-0.5 rounded border text-[10px]" :class="c.badgeClass">{{ c.short }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-albion-border/40 font-mono">
+                  <tr v-for="art in paginatedPriceCheckerArtifacts" :key="art.api_id" class="hover:bg-albion-hover/60 transition">
+                    <td class="py-2 px-3 font-sans sticky-col-name">
+                      <div class="flex items-center space-x-1.5">
+                        <span class="text-[10px] px-1.5 py-0.2 rounded font-bold font-mono" :class="getTierBadgeClass(art.base_tier + '.0')">{{ art.tier_label }}</span>
+                        <span class="text-[9px] px-1 py-0.2 rounded font-bold" :class="getArtifactTierBadgeClass(art.artifact_tier)">{{ getArtifactTierShortLabel(art.artifact_tier) }}</span>
+                        <span class="font-bold text-white">{{ art.artifact_name }}</span>
+                        <button @click="copyTextWithFeedback(art.artifact_name, '已複製神器名稱')" class="text-gray-400 hover:text-amber-300 text-[10px]" title="複製神器名稱">📋</button>
+                      </div>
+                      <div class="text-[10px] text-gray-400 mt-0.5">
+                        用途: <span class="text-gray-300">{{ art.equip_name }}</span> · {{ art.subcat }}
+                      </div>
+                    </td>
+                    <td class="py-2 px-2 text-right whitespace-nowrap">
+                      <div v-if="art.best_royal_price > 0">
+                        <div class="font-bold text-emerald-300">{{ formatNumber(art.best_royal_price) }}</div>
+                        <div class="text-[9px] text-gray-400 font-sans">{{ art.best_royal_city_zh }}</div>
+                      </div>
+                      <span v-else class="text-gray-500">-</span>
+                    </td>
+                    <td v-for="c in MARKET_CITIES" :key="art.api_id + '_' + c.id" class="py-2 px-2 text-right whitespace-nowrap">
+                      <div v-if="editingArtKey === `${art.api_id}_${c.id}`" class="flex items-center justify-end space-x-1">
+                        <input type="number" min="1" v-model.number="editingArtPrice"
+                               @keyup.enter="saveManualArtifactPrice(art, c.id)"
+                               @keyup.esc="cancelEditArtifactPrice"
+                               class="w-20 px-1 py-0.5 bg-albion-card border border-purple-500 rounded text-white text-right text-[11px] font-mono focus:outline-none">
+                        <button @click="saveManualArtifactPrice(art, c.id)" :disabled="isSavingManualArt" class="px-1 py-0.5 rounded bg-emerald-700 text-white text-[10px]">✓</button>
+                        <button v-if="(art.city_prices && art.city_prices[c.id] && art.city_prices[c.id].is_manual)" @click="saveManualArtifactPrice(art, c.id, true)" class="px-1 py-0.5 rounded bg-amber-800 text-amber-100 text-[10px]" title="重設">🔄</button>
+                        <button @click="cancelEditArtifactPrice" class="px-1 py-0.5 rounded bg-gray-700 text-gray-200 text-[10px]">✕</button>
+                      </div>
+                      <div v-else class="space-y-0.5">
+                        <div class="flex items-center justify-end space-x-1">
+                          <span class="font-bold"
+                                :class="(art.city_prices && art.city_prices[c.id] && art.city_prices[c.id].sell_min > 0)
+                                  ? (art.best_royal_city === c.id ? 'text-emerald-300' : 'text-gray-200')
+                                  : 'text-gray-600'">
+                            {{ (art.city_prices && art.city_prices[c.id] && art.city_prices[c.id].sell_min > 0) ? formatNumber(art.city_prices[c.id].sell_min) : '-' }}
+                          </span>
+                          <button @click="startEditArtifactPrice(art, c.id)" title="手動覆寫此城神器價" class="text-[9px] text-amber-300/80 hover:text-amber-200">✏️</button>
+                          <button @click="openGenericDepthModal(art.api_id, art.artifact_name, art.base_tier + '.0', c.id, c.zh, (art.city_prices && art.city_prices[c.id]) ? art.city_prices[c.id].sell_min : 0)"
+                                  title="查看即時盤口深度" class="text-[9px] text-sky-400/80 hover:text-sky-200">🔍</button>
+                        </div>
+                        <div v-if="art.city_prices && art.city_prices[c.id] && art.city_prices[c.id].updated_at" class="flex items-center justify-end space-x-1">
+                          <span v-if="art.city_prices[c.id].is_manual" class="text-[8px] px-1 rounded bg-amber-950 text-amber-300 font-sans">手動</span>
+                          <span class="text-[9px] px-1 rounded" :class="getPriceAgeBadgeClass(formatMaterialAge(art.city_prices[c.id].updated_at).level)">
+                            {{ formatMaterialAge(art.city_prices[c.id].updated_at).badge }}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr v-if="paginatedPriceCheckerArtifacts.length === 0">
+                    <td :colspan="2 + MARKET_CITIES.length" class="py-10 text-center text-gray-400 font-sans">
+                      查無符合條件的神器元件（若剛啟動請點擊上方「✨ 更新神器＆附魔石」）
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <!-- 分頁器 -->
+            <div v-if="priceCheckerArtifactTotalPages > 1" class="flex items-center justify-between px-4 py-2.5 bg-albion-card border-t border-albion-border text-xs">
+              <span class="text-gray-400">第 <b class="text-white">{{ priceCheckerPage }}</b> / {{ priceCheckerArtifactTotalPages }} 頁（共 {{ filteredPriceCheckerArtifacts.length }} 款神器）</span>
+              <div class="flex items-center space-x-1.5">
+                <button @click="priceCheckerPage = Math.max(1, priceCheckerPage - 1)" :disabled="priceCheckerPage <= 1"
+                        class="px-2.5 py-1 rounded bg-albion-panel border border-albion-border disabled:opacity-40 text-gray-200 hover:bg-albion-hover">上一頁</button>
+                <button @click="priceCheckerPage = Math.min(priceCheckerArtifactTotalPages, priceCheckerPage + 1)" :disabled="priceCheckerPage >= priceCheckerArtifactTotalPages"
+                        class="px-2.5 py-1 rounded bg-albion-panel border border-albion-border disabled:opacity-40 text-gray-200 hover:bg-albion-hover">下一頁</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 子視圖 C：符文・魂石・遺跡 7 城比價表 -->
+          <div v-show="priceCheckerTab === 'enchant'" class="bg-albion-panel border border-albion-border rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-albion-card text-gray-400 border-b border-albion-border font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3 min-w-[160px] sticky-col-name bg-albion-card">附魔石 / 合成材料</th>
+                    <th class="py-2.5 px-2 text-right min-w-[100px] text-emerald-300">全城最低賣價</th>
+                    <th v-for="c in MARKET_CITIES" :key="'ench_hdr_' + c.id" class="py-2.5 px-2 text-right min-w-[110px]">
+                      <span class="px-1.5 py-0.5 rounded border text-[10px]" :class="c.badgeClass">{{ c.short }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-albion-border/40 font-mono">
+                  <tr v-for="em in filteredPriceCheckerEnchant" :key="em.api_id" class="hover:bg-albion-hover/60 transition">
+                    <td class="py-2 px-3 font-sans sticky-col-name">
+                      <div class="flex items-center space-x-1.5">
+                        <span class="text-[10px] px-1.5 py-0.2 rounded font-bold font-mono" :class="getTierBadgeClass(em.base_tier + '.0')">{{ em.tier_label }}</span>
+                        <span class="font-bold text-white">{{ em.mat_name }}</span>
+                        <span class="text-[10px] text-gray-500 font-mono">{{ em.api_id }}</span>
+                      </div>
+                    </td>
+                    <td class="py-2 px-2 text-right whitespace-nowrap">
+                      <div v-if="em.best_price > 0">
+                        <div class="font-bold text-emerald-300">{{ formatNumber(em.best_price) }}</div>
+                        <div class="text-[9px] text-gray-400 font-sans">{{ em.best_city_zh }}</div>
+                      </div>
+                      <span v-else class="text-gray-500">-</span>
+                    </td>
+                    <td v-for="c in MARKET_CITIES" :key="em.api_id + '_' + c.id" class="py-2 px-2 text-right whitespace-nowrap">
+                      <div class="flex items-center justify-end space-x-1">
+                        <span class="font-bold"
+                              :class="(em.city_prices && em.city_prices[c.id] && em.city_prices[c.id].sell_min > 0)
+                                ? (em.best_city === c.id ? 'text-emerald-300' : 'text-gray-200')
+                                : 'text-gray-600'">
+                          {{ (em.city_prices && em.city_prices[c.id] && em.city_prices[c.id].sell_min > 0) ? formatNumber(em.city_prices[c.id].sell_min) : '-' }}
+                        </span>
+                        <button @click="openGenericDepthModal(em.api_id, em.tier_label + ' ' + em.mat_name, em.base_tier + '.0', c.id, c.zh, (em.city_prices && em.city_prices[c.id]) ? em.city_prices[c.id].sell_min : 0)"
+                                title="查看盤口深度" class="text-[9px] text-sky-400/80 hover:text-sky-200">🔍</button>
+                      </div>
+                      <div v-if="em.city_prices && em.city_prices[c.id] && em.city_prices[c.id].buy_max > 0" class="text-[9px] text-gray-400">
+                        買 {{ formatNumber(em.city_prices[c.id].buy_max) }}
+                      </div>
+                    </td>
+                  </tr>
+                  <tr v-if="filteredPriceCheckerEnchant.length === 0">
+                    <td :colspan="2 + MARKET_CITIES.length" class="py-8 text-center text-gray-400 font-sans">
+                      點擊上方「✨ 更新神器＆附魔石」即可抓取全城符文、魂石、遺跡報價
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
 
             <!-- ================= 3. 記帳本 TAB ================= -->
             <div v-show="currentTab === 'ledger'" class="space-y-4">
@@ -3222,7 +3703,57 @@
 
         </div>
 
+        <!-- ================= 未來擴充模組預留頁：藥水煉金 / 資源精煉 ================= -->
+        <div v-show="currentTab === 'coming_potion'" class="bg-albion-panel border border-emerald-700/40 rounded-xl p-6 space-y-4">
+          <div class="flex items-center space-x-3">
+            <span class="text-3xl">🧪</span>
+            <div>
+              <h2 class="text-base font-bold text-emerald-300">藥水煉金套利模組（架構已預留）</h2>
+              <p class="text-xs text-gray-400 mt-0.5">左側導覽與查價網資料層已為藥水煉金保留獨立入口，後續接入草藥／藥水配方即可無縫上線。</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
+              <div class="font-bold text-white">🌿 草藥與阿爾比恩副材查價</div>
+              <div class="text-gray-400">直接掛載至「全城查價網」分頁，統一 7 城比價與手動鎖價。</div>
+            </div>
+            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
+              <div class="font-bold text-white">🌫️ 迷霧城藥水加成 (+15%)</div>
+              <div class="text-gray-400">支援 Brecilien 藥水製造返還率與 .1/.2/.3 附魔藥水（奧術精華）試算。</div>
+            </div>
+            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
+              <div class="font-bold text-white">📋 連動批量採購與記帳本</div>
+              <div class="text-gray-400">一鍵併入現有批量採購清單與 SQLite 記帳本核算每日淨利。</div>
+            </div>
+          </div>
+        </div>
+
+        <div v-show="currentTab === 'coming_refine'" class="bg-albion-panel border border-sky-700/40 rounded-xl p-6 space-y-4">
+          <div class="flex items-center space-x-3">
+            <span class="text-3xl">⚒️</span>
+            <div>
+              <h2 class="text-base font-bold text-sky-300">六大城資源精煉套利模組（架構已預留）</h2>
+              <p class="text-xs text-gray-400 mt-0.5">將原木／原礦／生皮／纖維／原石跨城採購與產地 36.7%~53.9% 精煉返還完整整合。</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
+              <div class="font-bold text-white">🚚 產地精煉加成矩陣</div>
+              <div class="text-gray-400">白城木板、藍城皮革、綠城布料、紫城金屬條、黃城石磚（+40% 產量加成）。</div>
+            </div>
+            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
+              <div class="font-bold text-white">🎯 單點專注收益 (Silver/Focus)</div>
+              <div class="text-gray-400">自動比對 T4.0~T8.3 各階級精煉之專注回報，與裝備製造橫向比較。</div>
+            </div>
+            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
+              <div class="font-bold text-white">⚖️ 載重與跨城運貨試算</div>
+              <div class="text-gray-400">對照現有全城查價網即時價差，估算單趟猛獁象／冬熊精煉淨利。</div>
+            </div>
+          </div>
+        </div>
+
     </main>
+    </div>
 
 
     <!-- 🔍 市場吃單深度盤口 Modal (點擊背景或 Esc 可關閉) -->
@@ -3672,6 +4203,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="/static/js/main.js?v=20261216a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261216a')"></script>
+  <script type="module" src="/static/js/main.js?v=20261217a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261217a')"></script>
 </body>
 </html>

@@ -1,12 +1,12 @@
 // 批量製造、採購清單分拆與訂單簿盤口深度精算
-import { apiFetchMarketDepth, apiAddLedger } from './api.js?v=20261216a';
+import { apiFetchMarketDepth, apiAddLedger } from './api.js?v=20261217a';
 import {
   MAT_NAME_MAP,
   getMaterialApiId,
   getRoyalItemCost,
   computeExactPoolBuyQty,
   formatNumber,
-} from './utils.js?v=20261216a';
+} from './utils.js?v=20261217a';
 
 export function useBatch(state, specs, radar, ledger, royal = null) {
   const { computed, watch } = window.Vue;
@@ -100,9 +100,16 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
     const stationFee = isRoyal ? 0 : getItemStationFee(fullEq);
     const effectiveUnitCost = unitCost + (enableStationFee.value ? stationFee : 0);
 
-    const ordP = fullEq.order_sell_price || Math.max(fullEq.instant_sell_price || 0, fullEq.common_7d_avg || 0);
-    const orderFeeFactor = 1.0 - ((instantTaxPct.value + orderFeePct.value) / 100.0);
-    const unitRev = Math.round(ordP * orderFeeFactor);
+    let unitRev = 0;
+    if (isRoyal && b.sellChannel === 'emv_discount' && royal && royal.getRoyalEffectiveSellPrice) {
+      const emvSell = royal.getRoyalEffectiveSellPrice(fullEq);
+      const emvFeeFactor = 1.0 - ((royal.getRoyalEffectiveTaxPct ? royal.getRoyalEffectiveTaxPct() : 0) / 100.0);
+      unitRev = Math.round(emvSell * emvFeeFactor);
+    } else {
+      const ordP = fullEq.order_sell_price || Math.max(fullEq.instant_sell_price || 0, fullEq.common_7d_avg || 0);
+      const orderFeeFactor = 1.0 - ((instantTaxPct.value + orderFeePct.value) / 100.0);
+      unitRev = Math.round(ordP * orderFeeFactor);
+    }
 
     let journalSubsidy = 0;
     if (journalSubsidyMode.value !== 'off') {
@@ -271,6 +278,20 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
     }
   };
 
+  const openGenericDepthModal = (apiId, displayName, tierLabel, city = 'Caerleon', cityZh = '', fallbackPrice = 0) => {
+    return openMaterialDepthModal({
+      api_id: apiId,
+      mat_type: 'ITEM',
+      mat_name: displayName,
+      tier: tierLabel || '',
+      caerleon_price: fallbackPrice || 0,
+      refining_price: fallbackPrice || 0,
+      price: fallbackPrice || 0,
+      sell_min: fallbackPrice || 0,
+      available_qty: 0,
+    }, city, cityZh);
+  };
+
   const getDigestionDays = (bItem) => {
     const fullEq = equipments.value.find(e => e.api_id === bItem.api_id);
     if (!fullEq || !fullEq.daily_avg_vol) return 1;
@@ -337,7 +358,8 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
     const craftCity = item.royal_city || 'Thetford';
     const craftCityZh = item.royal_city_zh || '皇家產地城';
     const craftCityIcon = item.royal_city_icon || '🏰';
-    const existing = batchList.value.find(b => b.api_id === item.api_id && b.craft_city === craftCity);
+    const curSellChannel = state.royalSellChannel ? state.royalSellChannel.value : 'black_market';
+    const existing = batchList.value.find(b => b.api_id === item.api_id && b.craft_city === craftCity && (b.sellChannel || 'black_market') === curSellChannel);
     if (existing) {
       existing.qty += addQty;
     } else {
@@ -355,11 +377,13 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
         craft_city_zh: craftCityZh,
         craft_city_icon: craftCityIcon,
         is_royal: true,
+        sellChannel: curSellChannel,
         useRune: null,
         selected: true,
       });
     }
-    copyTextWithFeedback(`已加入 [${craftCityZh}] 批量清單 (+${addQty}件)`, item.name);
+    const chTag = curSellChannel === 'emv_discount' ? `EMV ${state.royalEmvDiscountPct.value}%折賣` : '黑市出貨';
+    copyTextWithFeedback(`已加入 [${craftCityZh}·${chTag}] 批量清單 (+${addQty}件)`, item.name);
   };
 
   const removeFromBatch = (index) => {
@@ -424,8 +448,15 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
       if (fInfo.isFocus) focusPiecesCount += qty;
 
       orderSellCount += qty;
-      const ordP = fullEq.order_sell_price || Math.max(fullEq.instant_sell_price || 0, fullEq.common_7d_avg || 0);
-      const itemOrdRev = Math.round(ordP * orderFeeFactor) * qty;
+      let itemOrdRev = 0;
+      if (isRoyal && bItem.sellChannel === 'emv_discount' && royal && royal.getRoyalEffectiveSellPrice) {
+        const emvSell = royal.getRoyalEffectiveSellPrice(fullEq);
+        const emvFeeFactor = 1.0 - ((royal.getRoyalEffectiveTaxPct ? royal.getRoyalEffectiveTaxPct() : 0) / 100.0);
+        itemOrdRev = Math.round(emvSell * emvFeeFactor) * qty;
+      } else {
+        const ordP = fullEq.order_sell_price || Math.max(fullEq.instant_sell_price || 0, fullEq.common_7d_avg || 0);
+        itemOrdRev = Math.round(ordP * orderFeeFactor) * qty;
+      }
       estOrderRev += itemOrdRev;
       totalRevenue += itemOrdRev;
 
@@ -528,6 +559,43 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
           matMap[runeKey].gross_qty += runeCount;
           matMap[runeKey].net_qty += runeCount;
           matMap[runeKey].raw_net_float += runeCount;
+        }
+
+        if (fullEq.is_artifact && fullEq.artifact_api_id) {
+          const artApiId = fullEq.artifact_api_id;
+          const artCity = isRoyal ? (fullEq.artifact_royal_city || 'Fort Sterling') : 'Caerleon';
+          const artCityZh = isRoyal ? (fullEq.artifact_royal_city_zh || artCity) : '紅城 (Caerleon)';
+          const artUnitPrice = isRoyal ? (fullEq.artifact_royal_price || 0) : (fullEq.artifact_caerleon_price || 0);
+          const artTierLabel = `T${String(fullEq.tier).split('.')[0]}`;
+          const artKey = `ART_${artApiId}_${artCity}`;
+          if (!matMap[artKey]) {
+            matMap[artKey] = {
+              key: artKey,
+              mat_type: 'ARTIFACT',
+              mat_name: `✨ ${fullEq.artifact_name || artApiId} (神器・0%返還)`,
+              tier: artTierLabel,
+              api_id: artApiId,
+              purchase_city: artCity,
+              purchase_city_zh: artCityZh,
+              unit_price: artUnitPrice,
+              base_sell_min: artUnitPrice,
+              gross_qty: 0,
+              net_qty: 0,
+              raw_net_float: 0,
+              return_qty: 0,
+              laborer_qty: 0,
+              exact_buy_qty: 0,
+              est_leftover_qty: 0,
+              actual_buy_qty: 0,
+              item_count: 1,
+              total_budget: 0,
+              is_rune: true,
+              is_artifact: true,
+            };
+          }
+          matMap[artKey].gross_qty += qty;
+          matMap[artKey].net_qty += qty;
+          matMap[artKey].raw_net_float += qty;
         }
       }
     });
@@ -956,6 +1024,7 @@ export function useBatch(state, specs, radar, ledger, royal = null) {
     getBatchItemFocus,
     openDepthModal,
     openMaterialDepthModal,
+    openGenericDepthModal,
     fetchBatchMarketDepth,
     getDigestionDays,
     getDigestionClass,

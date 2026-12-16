@@ -5,7 +5,9 @@ import {
   apiSaveConfig,
   apiRefreshMaterials,
   apiSaveManualMaterialPrice,
-} from './api.js?v=20261216a';
+  apiRefreshArtifacts,
+  apiSaveManualArtifactPrice,
+} from './api.js?v=20261217a';
 import {
   formatMaterialAge,
   formatNumber,
@@ -13,16 +15,29 @@ import {
   getRoyalItemCost,
   safeParseJSON,
   computeSafeBatchBreakdown,
-} from './utils.js?v=20261216a';
+} from './utils.js?v=20261217a';
 
 export function useRadar(state, specs) {
   const { computed } = window.Vue;
   const {
     equipments,
     materials,
+    artifacts,
+    enchantMats,
     savedMaterialsCache,
     isRefreshingMaterials,
     materialsRefreshMsg,
+    isRefreshingArtifacts,
+    artifactsRefreshMsg,
+    priceCheckerTab,
+    priceCheckerSearch,
+    priceCheckerTier,
+    priceCheckerArtTier,
+    priceCheckerWorkshop,
+    priceCheckerPage,
+    editingArtKey,
+    editingArtPrice,
+    isSavingManualArt,
     isLoadingRadar,
     isScanning,
     scanProgressMsg,
@@ -35,6 +50,7 @@ export function useRadar(state, specs) {
     selectedTier,
     selectedMajorTier,
     selectedEnchant,
+    artifactFilter,
     selectedWorkshops,
     selectedMajorTiers,
     selectedEnchants,
@@ -206,6 +222,15 @@ export function useRadar(state, specs) {
         localStorage.setItem('albion_materials_cache', JSON.stringify(data.materials));
       } else if (savedMaterialsCache && (!materials.value || materials.value.length === 0)) {
         materials.value = safeParseJSON(savedMaterialsCache, []);
+      }
+      if (data.artifacts && data.artifacts.length > 0) {
+        artifacts.value = data.artifacts;
+        try {
+          localStorage.setItem('albion_artifacts_cache', JSON.stringify(data.artifacts));
+        } catch (e) {}
+      }
+      if (data.enchant_mats && data.enchant_mats.length > 0) {
+        enchantMats.value = data.enchant_mats;
       }
       if (data.equipment_definitions && data.equipment_definitions.length > 0) {
         equipmentDefinitions.value = data.equipment_definitions;
@@ -450,6 +475,9 @@ export function useRadar(state, specs) {
 
   const getItemCost = (item, isFocus, forceRune = null) => {
     if (!item) return 0;
+    const isArt = !!item.is_artifact;
+    const artCost = isArt ? (item.artifact_caerleon_price || 0) : 0;
+    if (isArt && artCost <= 0) return 0;
     const useRune = (forceRune !== null && forceRune !== undefined)
       ? !!(forceRune && item.rune_enchant && item.rune_enchant.applicable)
       : !!(item.rune_enchant && item.rune_enchant.is_cheaper);
@@ -459,7 +487,7 @@ export function useRadar(state, specs) {
     }
     if (!item.raw_cost || item.raw_cost <= 0) return 0;
     const rrr = getItemRrr(item, isFocus);
-    return Math.round(item.raw_cost * (1.0 - rrr));
+    return Math.round(item.raw_cost * (1.0 - rrr)) + artCost;
   };
 
   const serverNameText = computed(() => {
@@ -704,6 +732,10 @@ export function useRadar(state, specs) {
     if (selectedEnchants.value && selectedEnchants.value.length > 0) {
       tags.push(`附魔:.${selectedEnchants.value.join('/.')}`);
     }
+    if (artifactFilter.value !== 'all') {
+      const artMap = { non_artifact: '僅無神器', artifact: '全部神器', rune: '符文神器', soul: '魂石神器', relic: '遺跡神器' };
+      tags.push(`神器:${artMap[artifactFilter.value] || artifactFilter.value}`);
+    }
     if (isVolumeOnly.value) tags.push('高流動跑量');
     if (onlyDailyBonus.value) tags.push('僅限今日加成');
     if (searchQuery.value.trim()) tags.push(`關鍵字:${searchQuery.value.trim()}`);
@@ -812,6 +844,14 @@ export function useRadar(state, specs) {
       list = list.filter(e => e.tier === selectedTier.value || ('T' + e.tier) === selectedTier.value);
     }
 
+    if (artifactFilter.value === 'non_artifact') {
+      list = list.filter(e => !e.is_artifact);
+    } else if (artifactFilter.value === 'artifact') {
+      list = list.filter(e => !!e.is_artifact);
+    } else if (['rune', 'soul', 'relic'].includes(artifactFilter.value)) {
+      list = list.filter(e => e.is_artifact && e.artifact_tier === artifactFilter.value);
+    }
+
     if (onlyDailyBonus.value && (dailyBonus1.value.enabled || dailyBonus2.value.enabled)) {
       list = list.filter(e => isItemInDailyBonus(e));
     }
@@ -825,6 +865,7 @@ export function useRadar(state, specs) {
       list = list.filter(e =>
         e.name.toLowerCase().includes(q) ||
         e.subcat.toLowerCase().includes(q) ||
+        (e.artifact_name && e.artifact_name.toLowerCase().includes(q)) ||
         e.tier.includes(q)
       );
     }
@@ -947,13 +988,150 @@ export function useRadar(state, specs) {
       { name: '金屬條', icon: '⛓️', items: [] },
       { name: '布料', icon: '🧵', items: [] },
     ];
+    const q = priceCheckerSearch.value.trim().toLowerCase();
+    const tierF = priceCheckerTier.value;
     materials.value.forEach(m => {
+      if (tierF !== 'all' && !String(m.tier).startsWith(tierF + '.') && String(m.tier) !== tierF) return;
+      if (q) {
+        const hay = `${m.mat_name} T${m.tier} ${m.api_id} ${m.refining_city_zh || ''}`.toLowerCase();
+        if (!hay.includes(q)) return;
+      }
       const g = groups.find(x => x.name === m.mat_name);
       if (g) g.items.push(m);
     });
     groups.forEach(g => g.items.sort((a, b) => a.tier.localeCompare(b.tier)));
     return groups;
   });
+
+  // 全城查價網：神器元件篩選、分頁、刷新與手動鎖價
+  const refreshArtifacts = async () => {
+    if (isRefreshingArtifacts.value || isScanning.value) return;
+    isRefreshingArtifacts.value = true;
+    artifactsRefreshMsg.value = '正在抓取 420 款神器元件與附魔石全城報價...';
+    try {
+      const res = await apiRefreshArtifacts();
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.success) {
+        if (data.artifacts) {
+          artifacts.value = data.artifacts;
+          try { localStorage.setItem('albion_artifacts_cache', JSON.stringify(data.artifacts)); } catch (e) {}
+        }
+        if (data.enchant_mats) {
+          enchantMats.value = data.enchant_mats;
+        }
+        artifactsRefreshMsg.value = `神器行情更新完成 (${data.count || 0} 款，耗時 ${data.elapsed}s)`;
+        copyTextWithFeedback(`已同步 ${data.count || 0} 款神器元件全城報價`, '神器行情已更新');
+        if (equipments.value.length > 0) {
+          await loadRadarData();
+        }
+      } else {
+        artifactsRefreshMsg.value = data.error || '神器刷新失敗';
+      }
+    } catch (e) {
+      console.error('刷新神器行情失敗:', e);
+      artifactsRefreshMsg.value = '連線異常，請稍後再試';
+    } finally {
+      isRefreshingArtifacts.value = false;
+      setTimeout(() => { artifactsRefreshMsg.value = ''; }, 4000);
+    }
+  };
+
+  const startEditArtifactPrice = (art, city) => {
+    if (!art || !city) return;
+    editingArtKey.value = `${art.api_id}_${city}`;
+    const cInfo = (art.city_prices || {})[city] || {};
+    editingArtPrice.value = cInfo.sell_min > 0 ? cInfo.sell_min : null;
+  };
+
+  const cancelEditArtifactPrice = () => {
+    editingArtKey.value = null;
+    editingArtPrice.value = null;
+  };
+
+  const saveManualArtifactPrice = async (art, city, clearManual = false) => {
+    if (!art || !city || isSavingManualArt.value) return;
+    const priceVal = clearManual ? 0 : Math.round(Number(editingArtPrice.value || 0));
+    if (!clearManual && priceVal <= 0) return;
+    isSavingManualArt.value = true;
+    try {
+      const res = await apiSaveManualArtifactPrice({
+        api_id: art.api_id,
+        city,
+        price: priceVal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.success && data.artifacts) {
+        artifacts.value = data.artifacts;
+        try { localStorage.setItem('albion_artifacts_cache', JSON.stringify(data.artifacts)); } catch (e) {}
+        cancelEditArtifactPrice();
+        copyTextWithFeedback(
+          clearManual ? `已清除 ${art.tier_label} ${art.artifact_name} 手動價` : `${art.tier_label} ${art.artifact_name} (${city}) 已鎖定 ${formatNumber(priceVal)}`,
+          '神器報價已同步'
+        );
+        if (equipments.value.length > 0) {
+          await loadRadarData();
+        }
+      }
+    } catch (e) {
+      console.error('儲存神器手動報價失敗:', e);
+      alert('儲存神器報價失敗: ' + e.message);
+    } finally {
+      isSavingManualArt.value = false;
+    }
+  };
+
+  const filteredPriceCheckerArtifacts = computed(() => {
+    let list = artifacts.value || [];
+    if (priceCheckerTier.value !== 'all') {
+      list = list.filter(a => String(a.base_tier) === String(priceCheckerTier.value));
+    }
+    if (priceCheckerArtTier.value !== 'all') {
+      list = list.filter(a => a.artifact_tier === priceCheckerArtTier.value);
+    }
+    if (priceCheckerWorkshop.value !== 'all') {
+      list = list.filter(a => a.cat === priceCheckerWorkshop.value);
+    }
+    const q = priceCheckerSearch.value.trim().toLowerCase();
+    if (q) {
+      list = list.filter(a =>
+        (a.artifact_name && a.artifact_name.toLowerCase().includes(q)) ||
+        (a.equip_name && a.equip_name.toLowerCase().includes(q)) ||
+        (a.subcat && a.subcat.toLowerCase().includes(q)) ||
+        (a.api_id && a.api_id.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  });
+
+  const priceCheckerArtifactPageSize = 30;
+  const priceCheckerArtifactTotalPages = computed(() =>
+    Math.ceil(filteredPriceCheckerArtifacts.value.length / priceCheckerArtifactPageSize) || 1
+  );
+  const paginatedPriceCheckerArtifacts = computed(() => {
+    const start = (priceCheckerPage.value - 1) * priceCheckerArtifactPageSize;
+    return filteredPriceCheckerArtifacts.value.slice(start, start + priceCheckerArtifactPageSize);
+  });
+
+  const filteredPriceCheckerEnchant = computed(() => {
+    let list = enchantMats.value || [];
+    if (priceCheckerTier.value !== 'all') {
+      list = list.filter(e => String(e.base_tier) === String(priceCheckerTier.value));
+    }
+    const q = priceCheckerSearch.value.trim().toLowerCase();
+    if (q) {
+      list = list.filter(e =>
+        (e.mat_name && e.mat_name.toLowerCase().includes(q)) ||
+        (e.api_id && e.api_id.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  });
+
+  const artifactsQuotedCount = computed(() =>
+    (artifacts.value || []).filter(a => (a.best_royal_price || 0) > 0 || (a.caerleon_price || 0) > 0).length
+  );
 
   const toggleExpand = (id) => {
     const idx = expandedIds.value.indexOf(id);
@@ -1038,9 +1216,18 @@ export function useRadar(state, specs) {
     materialsStaleCount,
     materialsExpiredCount,
     refreshMaterials,
+    refreshArtifacts,
     startEditMaterialPrice,
     cancelEditMaterialPrice,
     saveManualMaterialPrice,
+    startEditArtifactPrice,
+    cancelEditArtifactPrice,
+    saveManualArtifactPrice,
+    filteredPriceCheckerArtifacts,
+    paginatedPriceCheckerArtifacts,
+    priceCheckerArtifactTotalPages,
+    filteredPriceCheckerEnchant,
+    artifactsQuotedCount,
     toggleWorkshop,
     resetWorkshops,
     toggleMajorTier,

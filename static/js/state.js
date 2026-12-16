@@ -1,5 +1,5 @@
 // 全域響應式狀態初始化與 localStorage 持久化同步
-import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261216a';
+import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261217a';
 
 const defaultDailyQuests = [
   { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
@@ -14,6 +14,8 @@ export function createCoreState() {
   const { ref, watch } = window.Vue;
 
   const currentTab = ref('radar');
+  const sidebarCollapsed = ref(localStorage.getItem('albion_sidebar_collapsed') === 'true');
+  const mobileSidebarOpen = ref(false);
   const isLoadingRadar = ref(true);
   const isScanning = ref(false);
   const scanProgressMsg = ref('');
@@ -23,8 +25,23 @@ export function createCoreState() {
   const equipments = ref([]);
   const savedMaterialsCache = localStorage.getItem('albion_materials_cache');
   const materials = ref(safeParseJSON(savedMaterialsCache, []));
+  const artifacts = ref(safeParseLocalStorage('albion_artifacts_cache', []));
+  const enchantMats = ref([]);
   const isRefreshingMaterials = ref(false);
   const materialsRefreshMsg = ref('');
+  const isRefreshingArtifacts = ref(false);
+  const artifactsRefreshMsg = ref('');
+
+  // 全城查價網狀態
+  const priceCheckerTab = ref('refined'); // 'refined' | 'artifacts' | 'enchant' | 'roadmap'
+  const priceCheckerSearch = ref('');
+  const priceCheckerTier = ref('all');
+  const priceCheckerArtTier = ref('all');
+  const priceCheckerWorkshop = ref('all');
+  const priceCheckerPage = ref(1);
+  const editingArtKey = ref(null);
+  const editingArtPrice = ref(null);
+  const isSavingManualArt = ref(false);
 
   const editingMatKey = ref(null);
   const editingMatPrice = ref(null);
@@ -37,6 +54,7 @@ export function createCoreState() {
   const selectedTier = ref('all');
   const selectedMajorTier = ref('all');
   const selectedEnchant = ref('all');
+  const artifactFilter = ref('all'); // 'all' | 'non_artifact' | 'artifact' | 'rune' | 'soul' | 'relic'
 
   const selectedWorkshops = ref([]);
   const selectedMajorTiers = ref([]);
@@ -172,10 +190,19 @@ export function createCoreState() {
   const royalSelectedWorkshops = ref([]);
   const royalSelectedMajorTiers = ref([]);
   const royalSelectedEnchants = ref([]);
+  const royalArtifactFilter = ref('all'); // 'all' | 'non_artifact' | 'artifact' | 'rune' | 'soul' | 'relic'
   const royalOnlyCraftable = ref(true);
   const royalCurrentPage = ref(1);
   const royalPageSize = ref(parseInt(localStorage.getItem('albion_royal_page_size') || '40'));
   const royalPageInput = ref(1);
+
+  // 皇家製造銷售渠道（黑市出貨 vs 預估市價幾幾折批發賣出）
+  const royalSellChannel = ref(localStorage.getItem('albion_royal_sell_channel') || 'black_market');
+  const royalEmvDiscountPct = ref(parseFloat(localStorage.getItem('albion_royal_emv_discount_pct') || '80'));
+  const royalEmvTaxPct = ref(parseFloat(localStorage.getItem('albion_royal_emv_tax_pct') || '0'));
+  const customEmvPrices = ref(safeParseLocalStorage('albion_custom_emv_prices', {}));
+  const editingEmvId = ref(null);
+  const editingEmvPrice = ref(null);
 
   const copyTextWithFeedback = (text, label = '已複製') => {
     if (!text && text !== 0) return;
@@ -222,6 +249,14 @@ export function createCoreState() {
   watch(stationFeeRate, (val) => localStorage.setItem('albion_station_fee_rate', val.toString()));
   watch(batchList, (val) => localStorage.setItem('albion_batch_list', JSON.stringify(val)), { deep: true });
   watch(royalSortBy, (val) => localStorage.setItem('albion_royal_sort_by', val));
+  watch(sidebarCollapsed, (val) => localStorage.setItem('albion_sidebar_collapsed', val ? 'true' : 'false'));
+  watch(royalSellChannel, (val) => localStorage.setItem('albion_royal_sell_channel', val));
+  watch(royalEmvDiscountPct, (val) => localStorage.setItem('albion_royal_emv_discount_pct', String(val || 80)));
+  watch(royalEmvTaxPct, (val) => localStorage.setItem('albion_royal_emv_tax_pct', String(val ?? 0)));
+  watch(customEmvPrices, (val) => localStorage.setItem('albion_custom_emv_prices', JSON.stringify(val || {})), { deep: true });
+  watch([priceCheckerTab, priceCheckerSearch, priceCheckerTier, priceCheckerArtTier, priceCheckerWorkshop], () => {
+    priceCheckerPage.value = 1;
+  });
   watch(tableDensity, (val) => localStorage.setItem('albion_table_density', val));
   watch(pageSize, (val) => {
     localStorage.setItem('albion_page_size', String(val || 40));
@@ -234,7 +269,7 @@ export function createCoreState() {
     royalPageInput.value = 1;
   });
   watch(
-    [onlyCraftable, profitFilter, isVolumeOnly, selectedWorkshops, selectedMajorTiers, selectedEnchants, selectedTier, searchQuery, sortBy, costMode, sellMode, qualityBenchmark, onlyDailyBonus],
+    [onlyCraftable, profitFilter, isVolumeOnly, selectedWorkshops, selectedMajorTiers, selectedEnchants, selectedTier, artifactFilter, searchQuery, sortBy, costMode, sellMode, qualityBenchmark, onlyDailyBonus],
     () => {
       currentPage.value = 1;
       radarPageInput.value = 1;
@@ -242,7 +277,7 @@ export function createCoreState() {
     { deep: true }
   );
   watch(
-    [royalOnlyCraftable, royalProfitFilter, selectedRoyalCity, royalSelectedWorkshops, royalSelectedMajorTiers, royalSelectedEnchants, royalSelectedTier, royalSearchQuery, royalSortBy, costMode, sellMode, qualityBenchmark],
+    [royalOnlyCraftable, royalProfitFilter, selectedRoyalCity, royalSelectedWorkshops, royalSelectedMajorTiers, royalSelectedEnchants, royalSelectedTier, royalArtifactFilter, royalSellChannel, royalEmvDiscountPct, royalEmvTaxPct, royalSearchQuery, royalSortBy, costMode, sellMode, qualityBenchmark],
     () => {
       royalCurrentPage.value = 1;
       royalPageInput.value = 1;
@@ -252,6 +287,8 @@ export function createCoreState() {
 
   return {
     currentTab,
+    sidebarCollapsed,
+    mobileSidebarOpen,
     isLoadingRadar,
     isScanning,
     scanProgressMsg,
@@ -260,8 +297,21 @@ export function createCoreState() {
     equipments,
     savedMaterialsCache,
     materials,
+    artifacts,
+    enchantMats,
     isRefreshingMaterials,
     materialsRefreshMsg,
+    isRefreshingArtifacts,
+    artifactsRefreshMsg,
+    priceCheckerTab,
+    priceCheckerSearch,
+    priceCheckerTier,
+    priceCheckerArtTier,
+    priceCheckerWorkshop,
+    priceCheckerPage,
+    editingArtKey,
+    editingArtPrice,
+    isSavingManualArt,
     editingMatKey,
     editingMatPrice,
     isSavingManualMat,
@@ -271,6 +321,7 @@ export function createCoreState() {
     selectedTier,
     selectedMajorTier,
     selectedEnchant,
+    artifactFilter,
     selectedWorkshops,
     selectedMajorTiers,
     selectedEnchants,
@@ -344,10 +395,17 @@ export function createCoreState() {
     royalSelectedWorkshops,
     royalSelectedMajorTiers,
     royalSelectedEnchants,
+    royalArtifactFilter,
     royalOnlyCraftable,
     royalCurrentPage,
     royalPageSize,
     royalPageInput,
+    royalSellChannel,
+    royalEmvDiscountPct,
+    royalEmvTaxPct,
+    customEmvPrices,
+    editingEmvId,
+    editingEmvPrice,
     copyTextWithFeedback,
   };
 }

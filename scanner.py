@@ -11,7 +11,7 @@ import concurrent.futures
 from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
 
-from aodp_client import SERVERS, AODPClient
+from aodp_client import SERVERS, AODPClient, ALL_MARKET_CITIES, ROYAL_FIVE_CITIES, _cloud_max_workers
 from pricing_engine import (
     RRR_NO_FOCUS,
     RRR_FOCUS,
@@ -31,14 +31,27 @@ from items_database import (
     TIERS,
     MATERIAL_TYPES,
     get_all_material_ids,
+    get_all_artifact_items,
+    get_all_enchant_material_ids,
     get_all_equipment_items,
     calculate_quality_chances,
     MATERIAL_REFINING_CITIES,
 )
 
-# 數據目錄與跨城材料行情持久化檔案路徑
+# 數據目錄與跨城材料/神器行情持久化檔案路徑
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 MATERIALS_CACHE_FILE = os.path.join(DATA_DIR, "materials_cache.json")
+ARTIFACTS_CACHE_FILE = os.path.join(DATA_DIR, "artifacts_cache.json")
+
+CITY_SHORT_ZH = {
+    "Caerleon": "紅城",
+    "Fort Sterling": "白城",
+    "Lymhurst": "綠城",
+    "Bridgewatch": "黃城",
+    "Martlock": "藍城",
+    "Thetford": "紫城",
+    "Brecilien": "迷霧城",
+}
 
 
 class MarketScanner:
@@ -76,14 +89,17 @@ class MarketScanner:
         # 快取
         self.last_scan_time: Optional[float] = None
         self.materials_cache: List[Dict[str, Any]] = []
+        self.artifacts_cache: List[Dict[str, Any]] = []
+        self.enchant_mats_cache: List[Dict[str, Any]] = []
         self.equipment_cache: List[Dict[str, Any]] = []
         self.custom_rune_prices: Dict[str, Optional[int]] = {"T4": None, "T5": None, "T6": None, "T7": None, "T8": None}
         self.rune_prices_cache: Dict[str, Dict[str, Any]] = {}
         self.is_scanning: bool = False
         self.scan_progress: str = "就緒"
 
-        # 啟動時自動載入本地持久化儲存的跨城材料行情 (免得下次開啟時忘記)
+        # 啟動時自動載入本地持久化儲存的跨城材料與神器行情 (免得下次開啟時忘記)
         self.load_materials_cache()
+        self.load_artifacts_cache()
 
     def _http_get(self, url: str, timeout: int = 12):
         """使用共用 Session 發起 GET 請求（含連線重用與 429/5xx 重試）"""
@@ -132,6 +148,38 @@ class MarketScanner:
             print(f"[持久化] 已成功將 {len(materials_list)} 款跨城材料行情寫入 {MATERIALS_CACHE_FILE}")
         except Exception as e:
             print(f"[錯誤] 儲存材料行情快取失敗: {e}")
+
+    def load_artifacts_cache(self) -> List[Dict[str, Any]]:
+        """從本地 data/artifacts_cache.json 載入跨城神器元件快取並更新時效"""
+        if not os.path.exists(ARTIFACTS_CACHE_FILE):
+            return []
+        try:
+            with open(ARTIFACTS_CACHE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list) and len(data) > 0:
+                    for item in data:
+                        c_prices = item.get("city_prices") or {}
+                        for _c, cinfo in c_prices.items():
+                            b, lvl, _h = parse_price_age(cinfo.get("updated_at", ""))
+                            cinfo["age_badge"] = b
+                            cinfo["age_level"] = lvl
+                    self.artifacts_cache = data
+                    print(f"[持久化] 已從 {ARTIFACTS_CACHE_FILE} 載入 {len(data)} 款神器元件行情快取")
+                    return data
+        except Exception as e:
+            print(f"[警告] 讀取神器行情快取失敗: {e}")
+        return []
+
+    def save_artifacts_cache(self, artifacts_list: List[Dict[str, Any]]):
+        """將跨城神器元件行情持久化寫入本地 data/artifacts_cache.json"""
+        if not artifacts_list:
+            return
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(ARTIFACTS_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(artifacts_list, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[錯誤] 儲存神器行情快取失敗: {e}")
 
     def set_config(
         self,
@@ -382,11 +430,157 @@ class MarketScanner:
         self.save_materials_cache(materials_list)
         return structured_materials
 
-    def _compute_equipment_materials(self, recipe: Dict[str, int], tier: str, mat_dict: Dict[tuple, Dict[str, Any]]) -> Dict[str, Any]:
-        return _pe_compute_equipment_materials(recipe, tier, mat_dict)
+    def _compute_artifact_best_prices(self, entry: Dict[str, Any]) -> None:
+        """依據 7 城報價重算神器元件的紅城價與皇家五城最低直購價"""
+        city_prices = entry.get("city_prices") or {}
+        caer_info = city_prices.get("Caerleon", {})
+        caer_p = int(caer_info.get("sell_min", 0) or 0)
+        caer_up = caer_info.get("updated_at", "")
+        caer_badge, caer_lvl, caer_hrs = parse_price_age(caer_up)
 
-    def _sync_materials_to_equipments(self, mat_dict: Dict[tuple, Dict[str, Any]]) -> None:
-        """將最新材料字典同步至所有裝備快取並重算成本與利潤指標"""
+        best_royal_p = 0
+        best_royal_city = ""
+        best_royal_up = ""
+        best_royal_manual = False
+        for c_name in ROYAL_FIVE_CITIES:
+            c_info = city_prices.get(c_name, {})
+            p = int(c_info.get("sell_min", 0) or 0)
+            if p > 0 and (best_royal_p == 0 or p < best_royal_p):
+                best_royal_p = p
+                best_royal_city = c_name
+                best_royal_up = c_info.get("updated_at", "")
+                best_royal_manual = bool(c_info.get("is_manual", False))
+
+        # 若皇家五城皆無賣單，才退而使用紅城價作為皇家備援參考
+        if best_royal_p <= 0 and caer_p > 0:
+            best_royal_p = caer_p
+            best_royal_city = "Caerleon"
+            best_royal_up = caer_up
+            best_royal_manual = bool(caer_info.get("is_manual", False))
+
+        br_badge, br_lvl, br_hrs = parse_price_age(best_royal_up)
+        entry["caerleon_price"] = caer_p
+        entry["caerleon_updated_at"] = caer_up
+        entry["caerleon_age_badge"] = caer_badge
+        entry["caerleon_age_level"] = caer_lvl
+        entry["caerleon_age_hours"] = round(caer_hrs, 1)
+        entry["caerleon_is_manual"] = bool(caer_info.get("is_manual", False))
+        entry["best_royal_price"] = best_royal_p
+        entry["best_royal_city"] = best_royal_city
+        entry["best_royal_city_zh"] = CITY_SHORT_ZH.get(best_royal_city, best_royal_city or "-")
+        entry["best_royal_updated_at"] = best_royal_up
+        entry["best_royal_age_badge"] = br_badge
+        entry["best_royal_age_level"] = br_lvl
+        entry["best_royal_age_hours"] = round(br_hrs, 1)
+        entry["best_royal_is_manual"] = best_royal_manual
+
+    def fetch_artifacts(self) -> Dict[str, Dict[str, Any]]:
+        """抓取 420 項三階神器元件 (T4~T8) 全城報價並平滑合併本地手動/歷史快取"""
+        art_defs = get_all_artifact_items()
+        all_ids = [a["api_id"] for a in art_defs]
+        raw_map = self.client.fetch_artifact_prices_raw(all_ids)
+        old_map = {a.get("api_id"): a for a in self.artifacts_cache if a.get("api_id")}
+
+        structured: Dict[str, Dict[str, Any]] = {}
+        for adef in art_defs:
+            aid = adef["api_id"]
+            old_item = old_map.get(aid, {})
+            old_cities = old_item.get("city_prices") or {}
+            city_prices = {}
+            for c_name in ALL_MARKET_CITIES:
+                c_raw = raw_map.get((aid, c_name), {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+                c_old = old_cities.get(c_name, {})
+                s_min = int(c_raw.get("sell_min", 0) or 0)
+                b_max = int(c_raw.get("buy_max", 0) or 0)
+                up_at = c_raw.get("updated_at", "")
+                is_manual = False
+                old_s = int(c_old.get("sell_min", 0) or 0)
+                old_up = c_old.get("updated_at", "")
+                if old_s > 0 and (s_min <= 0 or _is_newer_ts(old_up, up_at)):
+                    s_min = old_s
+                    b_max = int(c_old.get("buy_max", 0) or 0)
+                    up_at = old_up
+                    is_manual = bool(c_old.get("is_manual", False))
+                c_badge, c_lvl, _h = parse_price_age(up_at)
+                city_prices[c_name] = {
+                    "sell_min": s_min,
+                    "buy_max": b_max,
+                    "updated_at": up_at,
+                    "age_badge": c_badge,
+                    "age_level": c_lvl,
+                    "is_manual": is_manual,
+                }
+            entry = {
+                **adef,
+                "city_prices": city_prices,
+            }
+            self._compute_artifact_best_prices(entry)
+            structured[aid] = entry
+
+        artifacts_list = list(structured.values())
+        self.artifacts_cache = artifacts_list
+        self.save_artifacts_cache(artifacts_list)
+        return structured
+
+    def fetch_enchant_materials(self) -> List[Dict[str, Any]]:
+        """抓取 T4~T8 符文、魂石、遺跡跨城報價供查價網檢視"""
+        raw_map = self.client.fetch_enchant_materials_raw()
+        out: List[Dict[str, Any]] = []
+        for edef in get_all_enchant_material_ids():
+            iid = edef["api_id"]
+            city_prices = {}
+            best_p = 0
+            best_city = ""
+            for c_name in ALL_MARKET_CITIES:
+                c_raw = raw_map.get((iid, c_name), {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+                s_min = int(c_raw.get("sell_min", 0) or 0)
+                b_max = int(c_raw.get("buy_max", 0) or 0)
+                up_at = c_raw.get("updated_at", "")
+                c_badge, c_lvl, _h = parse_price_age(up_at)
+                city_prices[c_name] = {
+                    "sell_min": s_min,
+                    "buy_max": b_max,
+                    "updated_at": up_at,
+                    "age_badge": c_badge,
+                    "age_level": c_lvl,
+                }
+                if s_min > 0 and (best_p == 0 or s_min < best_p):
+                    best_p = s_min
+                    best_city = c_name
+            out.append({
+                **edef,
+                "best_price": best_p,
+                "best_city": best_city,
+                "best_city_zh": CITY_SHORT_ZH.get(best_city, best_city or "-"),
+                "city_prices": city_prices,
+            })
+        self.enchant_mats_cache = out
+        return out
+
+    def _compute_equipment_materials(
+        self,
+        recipe: Dict[str, int],
+        tier: str,
+        mat_dict: Dict[tuple, Dict[str, Any]],
+        artifact_info: Optional[Dict[str, Any]] = None,
+        artifact_price_map: Optional[Dict[str, Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        return _pe_compute_equipment_materials(
+            recipe,
+            tier,
+            mat_dict,
+            artifact_info=artifact_info,
+            artifact_price_map=artifact_price_map,
+        )
+
+    def _sync_materials_to_equipments(
+        self,
+        mat_dict: Dict[tuple, Dict[str, Any]],
+        artifact_price_map: Optional[Dict[str, Dict[str, Any]]] = None,
+    ) -> None:
+        """將最新材料與神器價格字典同步至所有裝備快取並重算成本與利潤指標"""
+        if artifact_price_map is None:
+            artifact_price_map = {a["api_id"]: a for a in self.artifacts_cache if a.get("api_id")}
         with self._cache_lock:
             if not self.equipment_cache:
                 return
@@ -395,7 +589,14 @@ class MarketScanner:
                 tier = str(eq.get("tier", ""))
                 if not recipe or not tier:
                     continue
-                mat_res = self._compute_equipment_materials(recipe, tier, mat_dict)
+                is_art = bool(eq.get("is_artifact") and eq.get("artifact_api_id"))
+                mat_res = self._compute_equipment_materials(
+                    recipe,
+                    tier,
+                    mat_dict,
+                    artifact_info=eq if is_art else None,
+                    artifact_price_map=artifact_price_map,
+                )
                 eq["raw_cost"] = mat_res["raw_cost"]
                 eq["craftable_qty"] = mat_res["craftable_qty"]
                 eq["is_depth_sufficient"] = mat_res["is_depth_sufficient"]
@@ -405,17 +606,89 @@ class MarketScanner:
                 eq["royal_craftable_qty"] = mat_res["royal_craftable_qty"]
                 eq["royal_is_depth_sufficient"] = mat_res["royal_is_depth_sufficient"]
                 eq["royal_missing_materials"] = mat_res["royal_missing_materials"]
+                eq["artifact_caerleon_price"] = mat_res.get("artifact_caerleon_price", 0)
+                eq["artifact_royal_price"] = mat_res.get("artifact_royal_price", 0)
+                eq["artifact_royal_city"] = mat_res.get("artifact_royal_city", "")
+                eq["artifact_royal_city_zh"] = mat_res.get("artifact_royal_city_zh", "")
 
                 re_info = eq.get("rune_enchant")
                 if isinstance(re_info, dict) and re_info.get("applicable") and tier.endswith(".1"):
                     flat_tier = f"{tier.split('.')[0]}.0"
-                    flat_res = self._compute_equipment_materials(recipe, flat_tier, mat_dict)
+                    flat_res = self._compute_equipment_materials(
+                        recipe,
+                        flat_tier,
+                        mat_dict,
+                        artifact_info=eq if is_art else None,
+                        artifact_price_map=artifact_price_map,
+                    )
                     if flat_res["raw_cost"] > 0:
                         re_info["flat_raw_cost"] = flat_res["raw_cost"]
                     if flat_res["royal_raw_cost"] > 0:
                         re_info["royal_flat_raw_cost"] = flat_res["royal_raw_cost"]
 
             self.recalculate_all_equipments()
+
+    def update_manual_artifact_price(self, api_id: str, city: str, price: int) -> Optional[Dict[str, Any]]:
+        """手動覆寫單項神器元件於指定城市之直購價格 (price > 0 鎖定；price == 0 清除手動標記)"""
+        api_id = str(api_id or "").strip().upper()
+        city = str(city or "").strip()
+        price = int(price)
+        if city not in ALL_MARKET_CITIES:
+            raise ValueError(f"不支援的城市名稱: {city}")
+        if price < 0:
+            raise ValueError("價格不可為負數")
+
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        updated_item = None
+        with self._cache_lock:
+            for item in self.artifacts_cache:
+                if item.get("api_id") != api_id:
+                    continue
+                c_prices = item.setdefault("city_prices", {})
+                c_entry = c_prices.setdefault(city, {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+                if price > 0:
+                    c_entry["sell_min"] = price
+                    c_entry["updated_at"] = now_iso
+                    c_entry["is_manual"] = True
+                    c_entry["age_badge"] = "⚡ 1小時內"
+                    c_entry["age_level"] = "fresh"
+                else:
+                    c_entry["sell_min"] = 0
+                    c_entry["updated_at"] = ""
+                    c_entry["is_manual"] = False
+                    c_entry["age_badge"] = "無記錄"
+                    c_entry["age_level"] = "unknown"
+                self._compute_artifact_best_prices(item)
+                updated_item = item
+                break
+
+            if updated_item is None:
+                return None
+
+            self.save_artifacts_cache(self.artifacts_cache)
+            mat_dict = {(m["mat_type"], m["tier"]): m for m in self.materials_cache}
+            art_map = {a["api_id"]: a for a in self.artifacts_cache if a.get("api_id")}
+            self._sync_materials_to_equipments(mat_dict, artifact_price_map=art_map)
+
+        return updated_item
+
+    def refresh_artifacts_only(self) -> Dict[str, Any]:
+        """獨立快速刷新 420 項神器元件與符文/魂石/遺跡全城報價，並同步重算裝備成本"""
+        t_start = time.time()
+        try:
+            art_map = self.fetch_artifacts()
+            enchant_list = self.fetch_enchant_materials()
+            mat_dict = {(m["mat_type"], m["tier"]): m for m in self.materials_cache}
+            self._sync_materials_to_equipments(mat_dict, artifact_price_map=art_map)
+            return {
+                "success": True,
+                "elapsed": round(time.time() - t_start, 2),
+                "artifacts": self.artifacts_cache,
+                "enchant_mats": enchant_list,
+                "count": len(self.artifacts_cache),
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
 
     def update_manual_material_price(self, mat_type: str, tier: str, city_scope: str, price: int) -> Optional[Dict[str, Any]]:
         """手動覆寫單項原物料報價 (price > 0 鎖定較新時間戳避免被舊 API 覆蓋；price == 0 清除手動標記)"""
@@ -603,27 +876,31 @@ class MarketScanner:
         if not self._scan_lock.acquire(blocking=False):
             return {"success": False, "message": "正在更新中，請稍候..."}
         self.is_scanning = True
-        self.scan_progress = "正在並發抓取材料行情、黑市即時買單與一週歷史深度..."
+        self.scan_progress = "正在並發抓取精煉材料、420 款神器元件、黑市買單、歷史深度與皇家預估市價..."
         t_start = time.time()
 
         try:
             equipments = get_all_equipment_items()
             all_equipment_ids = [eq["api_id"] for eq in equipments]
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=_cloud_max_workers(3)) as executor:
                 fut_mat = executor.submit(self.fetch_materials)
-                fut_bm = executor.submit(self.fetch_black_market_prices, all_equipment_ids)
+                fut_art = executor.submit(self.fetch_artifacts)
+                fut_ench = executor.submit(self.fetch_enchant_materials)
+                fut_prices = executor.submit(self.client.fetch_equipment_prices_combined, all_equipment_ids, True)
                 fut_hist = executor.submit(self.fetch_black_market_history, all_equipment_ids)
                 fut_journal = executor.submit(self.fetch_journal_prices)
                 fut_rune = executor.submit(self.fetch_rune_prices)
 
                 mat_dict = fut_mat.result()
-                bm_prices = fut_bm.result()
+                art_map = fut_art.result()
+                enchant_list = fut_ench.result()
+                bm_prices, royal_emv_prices = fut_prices.result()
                 bm_history = fut_hist.result()
                 journal_prices = fut_journal.result()
                 rune_prices_map = fut_rune.result()
 
-            self.scan_progress = "正在計算利潤、向下相容保底與日誌工人收益..."
+            self.scan_progress = "正在計算利潤、神器 0% 返還成本、皇家預估市價與日誌工人收益..."
             q_chances = calculate_quality_chances(self.inner_spec, self.outer_spec, self.food, False)["chances"]
             processed_equipments = [
                 _pe_build_equipment_entry(
@@ -635,14 +912,19 @@ class MarketScanner:
                     rune_prices_map=rune_prices_map,
                     cfg=self,
                     q_chances=q_chances,
+                    artifact_price_map=art_map,
+                    royal_emv_prices=royal_emv_prices,
                 )
                 for eq in equipments
             ]
 
             materials_list = list(mat_dict.values())
+            artifacts_list = list(art_map.values())
             now_done = time.time()
             with self._cache_lock:
                 self.materials_cache = materials_list
+                self.artifacts_cache = artifacts_list
+                self.enchant_mats_cache = enchant_list
                 self.equipment_cache = processed_equipments
                 self.last_scan_time = now_done
             elapsed = now_done - t_start
@@ -654,6 +936,8 @@ class MarketScanner:
                 "total_items": len(processed_equipments),
                 "timestamp": self.last_scan_time,
                 "materials": materials_list,
+                "artifacts": artifacts_list,
+                "enchant_mats": enchant_list,
                 "equipments": processed_equipments,
                 "rune_prices": rune_prices_map,
             }

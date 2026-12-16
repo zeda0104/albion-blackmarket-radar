@@ -168,8 +168,14 @@ def evaluate_bubble_and_trough(
     }
 
 
-def compute_equipment_materials(recipe: Dict[str, int], tier: str, mat_dict: Dict[tuple, Dict[str, Any]]) -> Dict[str, Any]:
-    """從最新材料字典計算紅城直購與皇家產地的原成本、盤口可製造量與缺料明細"""
+def compute_equipment_materials(
+    recipe: Dict[str, int],
+    tier: str,
+    mat_dict: Dict[tuple, Dict[str, Any]],
+    artifact_info: Optional[Dict[str, Any]] = None,
+    artifact_price_map: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """從最新材料字典與神器價格表計算紅城直購與皇家產地的原成本、盤口可製造量與缺料明細（神器 0% 返還）"""
     raw_cost = 0
     craftable_qty = 999999
     has_invalid_mat = False
@@ -267,6 +273,56 @@ def compute_equipment_materials(recipe: Dict[str, int], tier: str, mat_dict: Dic
     if royal_has_invalid_mat or royal_craftable_qty == 999999:
         royal_craftable_qty = 0
 
+    artifact_caerleon_price = 0
+    artifact_royal_price = 0
+    artifact_royal_city = ""
+    artifact_royal_city_zh = ""
+    if artifact_info and artifact_info.get("is_artifact") and artifact_info.get("artifact_api_id"):
+        art_api_id = artifact_info["artifact_api_id"]
+        art_name = artifact_info.get("artifact_name") or art_api_id
+        art_base_tier = f"T{str(tier).split('.')[0]}"
+        art_entry = (artifact_price_map or {}).get(art_api_id, {})
+        artifact_caerleon_price = int(art_entry.get("caerleon_price", 0) or 0)
+        artifact_royal_price = int(art_entry.get("best_royal_price", 0) or 0)
+        artifact_royal_city = art_entry.get("best_royal_city", "")
+        artifact_royal_city_zh = art_entry.get("best_royal_city_zh", "皇家城")
+
+        if artifact_caerleon_price <= 0:
+            craftable_qty = 0
+            missing_materials.append({
+                "mat_type": "ARTIFACT",
+                "mat_name": art_name,
+                "tier": art_base_tier,
+                "needed": 1,
+                "available": 0,
+                "shortfall": 1,
+                "reason": "無紅城神器報價",
+            })
+        if artifact_royal_price <= 0:
+            royal_craftable_qty = 0
+            royal_missing_materials.append({
+                "mat_type": "ARTIFACT",
+                "mat_name": art_name,
+                "tier": art_base_tier,
+                "city_zh": "皇家城",
+                "needed": 1,
+                "available": 0,
+                "shortfall": 1,
+                "reason": "無皇家城神器報價",
+            })
+        else:
+            royal_mats_breakdown.append({
+                "mat_type": "ARTIFACT",
+                "mat_name": f"✨ {art_name} (不吃返還)",
+                "count": 1,
+                "city_zh": artifact_royal_city_zh or "皇家城",
+                "unit_price": artifact_royal_price,
+                "caerleon_unit_price": artifact_caerleon_price,
+                "subtotal": artifact_royal_price,
+                "is_artifact": True,
+                "no_rrr": True,
+            })
+
     return {
         "raw_cost": raw_cost,
         "craftable_qty": craftable_qty,
@@ -277,6 +333,10 @@ def compute_equipment_materials(recipe: Dict[str, int], tier: str, mat_dict: Dic
         "royal_craftable_qty": royal_craftable_qty,
         "royal_is_depth_sufficient": (royal_craftable_qty >= 1),
         "royal_missing_materials": royal_missing_materials,
+        "artifact_caerleon_price": artifact_caerleon_price,
+        "artifact_royal_price": artifact_royal_price,
+        "artifact_royal_city": artifact_royal_city,
+        "artifact_royal_city_zh": artifact_royal_city_zh,
     }
 
 
@@ -434,16 +494,20 @@ def recalculate_equipment_metrics(
     effective_tax = (tax + order_fee) if sell_mode == "order" else tax
     fee_factor = 1.0 - effective_tax
 
+    is_art = bool(eq.get("is_artifact"))
+    art_caer = int(eq.get("artifact_caerleon_price", 0) or 0) if is_art else 0
+    art_caer_ok = (not is_art) or (art_caer > 0)
+
     raw = eq.get("raw_cost", 0)
-    direct_nf = int(round(raw * (1.0 - rrr_no_focus))) if raw > 0 else 0
-    direct_f = int(round(raw * (1.0 - rrr_focus))) if raw > 0 else 0
+    direct_nf = (int(round(raw * (1.0 - rrr_no_focus))) + art_caer) if (raw > 0 and art_caer_ok) else 0
+    direct_f = (int(round(raw * (1.0 - rrr_focus))) + art_caer) if (raw > 0 and art_caer_ok) else 0
 
     re_info = eq.get("rune_enchant")
-    if isinstance(re_info, dict) and re_info.get("applicable") and re_info.get("flat_raw_cost", 0) > 0:
+    if isinstance(re_info, dict) and re_info.get("applicable") and re_info.get("flat_raw_cost", 0) > 0 and art_caer_ok:
         flat_raw = re_info["flat_raw_cost"]
         total_rune = re_info.get("total_rune_cost", 0)
-        flat_nf = int(round(flat_raw * (1.0 - rrr_no_focus)))
-        flat_f = int(round(flat_raw * (1.0 - rrr_focus)))
+        flat_nf = int(round(flat_raw * (1.0 - rrr_no_focus))) + art_caer
+        flat_f = int(round(flat_raw * (1.0 - rrr_focus))) + art_caer
         ench_nf = flat_nf + total_rune
         ench_f = flat_f + total_rune
         is_cheaper = (ench_nf < direct_nf) if direct_nf > 0 else True
@@ -573,17 +637,20 @@ def recalculate_equipment_metrics(
     else:
         eq["status"] = "虧損"
 
+    art_royal = int(eq.get("artifact_royal_price", 0) or 0) if is_art else 0
+    art_royal_ok = (not is_art) or (art_royal > 0)
+
     r_raw = eq.get("royal_raw_cost", 0)
     r_rrr_nf = eq.get("royal_rrr_no_focus", 0.248)
     r_rrr_f = eq.get("royal_rrr_focus", 0.479)
-    r_direct_nf = int(round(r_raw * (1.0 - r_rrr_nf))) if r_raw > 0 else 0
-    r_direct_f = int(round(r_raw * (1.0 - r_rrr_f))) if r_raw > 0 else 0
+    r_direct_nf = (int(round(r_raw * (1.0 - r_rrr_nf))) + art_royal) if (r_raw > 0 and art_royal_ok) else 0
+    r_direct_f = (int(round(r_raw * (1.0 - r_rrr_f))) + art_royal) if (r_raw > 0 and art_royal_ok) else 0
 
-    if isinstance(re_info, dict) and re_info.get("applicable") and re_info.get("royal_flat_raw_cost", 0) > 0:
+    if isinstance(re_info, dict) and re_info.get("applicable") and re_info.get("royal_flat_raw_cost", 0) > 0 and art_royal_ok:
         r_flat_raw = re_info["royal_flat_raw_cost"]
         total_rune = re_info.get("total_rune_cost", 0)
-        r_flat_nf = int(round(r_flat_raw * (1.0 - r_rrr_nf)))
-        r_flat_f = int(round(r_flat_raw * (1.0 - r_rrr_f)))
+        r_flat_nf = int(round(r_flat_raw * (1.0 - r_rrr_nf))) + art_royal
+        r_flat_f = int(round(r_flat_raw * (1.0 - r_rrr_f))) + art_royal
         r_ench_nf = r_flat_nf + total_rune
         r_ench_f = r_flat_f + total_rune
         r_is_cheaper = (r_ench_nf < r_direct_nf) if r_direct_nf > 0 else True
@@ -657,6 +724,8 @@ def build_equipment_entry(
     rune_prices_map: Dict[str, Dict[str, Any]],
     cfg: Any,
     q_chances: Optional[Dict[int, float]] = None,
+    artifact_price_map: Optional[Dict[str, Dict[str, Any]]] = None,
+    royal_emv_prices: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """依據單件裝備基礎定義與市場行情快照組裝完整的量化評估條目"""
     inner_spec = _cfg_get(cfg, "inner_spec", 100)
@@ -683,15 +752,29 @@ def build_equipment_entry(
     api_id = eq["api_id"]
     tier = eq["tier"]
     recipe = eq["recipe"]
+    is_artifact = bool(eq.get("is_artifact") and eq.get("artifact_id"))
 
-    mat_res = compute_equipment_materials(recipe, tier, mat_dict)
+    mat_res = compute_equipment_materials(
+        recipe,
+        tier,
+        mat_dict,
+        artifact_info=eq if is_artifact else None,
+        artifact_price_map=artifact_price_map,
+    )
     raw_cost = mat_res["raw_cost"]
     craftable_qty = mat_res["craftable_qty"]
     is_depth_sufficient = mat_res["is_depth_sufficient"]
     missing_materials = mat_res["missing_materials"]
+    artifact_caerleon_price = mat_res.get("artifact_caerleon_price", 0)
+    artifact_royal_price = mat_res.get("artifact_royal_price", 0)
+    artifact_royal_city = mat_res.get("artifact_royal_city", "")
+    artifact_royal_city_zh = mat_res.get("artifact_royal_city_zh", "")
 
-    cost_no_focus = int(round(raw_cost * (1.0 - rrr_no_focus))) if raw_cost > 0 else 0
-    cost_focus = int(round(raw_cost * (1.0 - rrr_focus))) if raw_cost > 0 else 0
+    art_caer_ok = (not is_artifact) or (artifact_caerleon_price > 0)
+    art_royal_ok = (not is_artifact) or (artifact_royal_price > 0)
+
+    cost_no_focus = (int(round(raw_cost * (1.0 - rrr_no_focus))) + artifact_caerleon_price) if (raw_cost > 0 and art_caer_ok) else 0
+    cost_focus = (int(round(raw_cost * (1.0 - rrr_focus))) + artifact_caerleon_price) if (raw_cost > 0 and art_caer_ok) else 0
 
     royal_info = get_item_royal_city_info(eq["subcat"], eq.get("id"))
     royal_city = royal_info["city_id"]
@@ -708,8 +791,8 @@ def build_equipment_entry(
     royal_is_depth_sufficient = mat_res["royal_is_depth_sufficient"]
     royal_missing_materials = mat_res["royal_missing_materials"]
 
-    royal_cost_no_focus = int(round(royal_raw_cost * (1.0 - royal_rrr_nf))) if royal_raw_cost > 0 else 0
-    royal_cost_focus = int(round(royal_raw_cost * (1.0 - royal_rrr_f))) if royal_raw_cost > 0 else 0
+    royal_cost_no_focus = (int(round(royal_raw_cost * (1.0 - royal_rrr_nf))) + artifact_royal_price) if (royal_raw_cost > 0 and art_royal_ok) else 0
+    royal_cost_focus = (int(round(royal_raw_cost * (1.0 - royal_rrr_f))) + artifact_royal_price) if (royal_raw_cost > 0 and art_royal_ok) else 0
 
     rune_enchant_info = {
         "applicable": False,
@@ -762,9 +845,9 @@ def build_equipment_entry(
                 break
             royal_flat_raw_cost += count * ref_p0
 
-        if not flat_has_invalid and flat_raw_cost > 0:
-            flat_cost_nf = int(round(flat_raw_cost * (1.0 - rrr_no_focus)))
-            flat_cost_f = int(round(flat_raw_cost * (1.0 - rrr_focus)))
+        if not flat_has_invalid and flat_raw_cost > 0 and art_caer_ok:
+            flat_cost_nf = int(round(flat_raw_cost * (1.0 - rrr_no_focus))) + artifact_caerleon_price
+            flat_cost_f = int(round(flat_raw_cost * (1.0 - rrr_focus))) + artifact_caerleon_price
             enchant_cost_nf = flat_cost_nf + total_rune_cost
             enchant_cost_f = flat_cost_f + total_rune_cost
 
@@ -791,9 +874,9 @@ def build_equipment_entry(
                 cost_no_focus = enchant_cost_nf
                 cost_focus = enchant_cost_f
 
-        if not royal_flat_has_invalid and royal_flat_raw_cost > 0:
-            royal_flat_cost_nf = int(round(royal_flat_raw_cost * (1.0 - royal_rrr_nf)))
-            royal_flat_cost_f = int(round(royal_flat_raw_cost * (1.0 - royal_rrr_f)))
+        if not royal_flat_has_invalid and royal_flat_raw_cost > 0 and art_royal_ok:
+            royal_flat_cost_nf = int(round(royal_flat_raw_cost * (1.0 - royal_rrr_nf))) + artifact_royal_price
+            royal_flat_cost_f = int(round(royal_flat_raw_cost * (1.0 - royal_rrr_f))) + artifact_royal_price
             royal_enchant_cost_nf = royal_flat_cost_nf + total_rune_cost
             royal_enchant_cost_f = royal_flat_cost_f + total_rune_cost
 
@@ -801,6 +884,12 @@ def build_equipment_entry(
             royal_saved_silver = max(0, royal_cost_no_focus - royal_enchant_cost_nf) if royal_is_cheaper else 0
 
             rune_enchant_info.update({
+                "applicable": True,
+                "rune_id": rune_id,
+                "rune_tier": rune_tier_key,
+                "rune_count": rune_count,
+                "rune_price": rune_unit_price,
+                "total_rune_cost": total_rune_cost,
                 "royal_flat_raw_cost": royal_flat_raw_cost,
                 "royal_flat_cost_no_focus": royal_flat_cost_nf,
                 "royal_flat_cost_focus": royal_flat_cost_f,
@@ -1015,6 +1104,21 @@ def build_equipment_entry(
     marginal_profit = profit_focus - profit_no_focus
     silver_per_focus = round(marginal_profit / focus_cost, 1) if (focus_cost > 0 and marginal_profit > 0) else 0.0
 
+    emv_raw = (royal_emv_prices or {}).get(api_id, {})
+    emv_royal_est = int(emv_raw.get("emv_price", 0) or 0)
+    if emv_royal_est > 0:
+        emv_price = emv_royal_est
+        emv_source = "royal_median"
+    elif common_7d_avg > 0:
+        emv_price = common_7d_avg
+        emv_source = "bm_fallback"
+    elif compat_max_price > 0:
+        emv_price = compat_max_price
+        emv_source = "bm_fallback"
+    else:
+        emv_price = 0
+        emv_source = "none"
+
     return {
         "api_id": api_id,
         "base_id": eq["base_id"],
@@ -1024,6 +1128,21 @@ def build_equipment_entry(
         "subcat": eq["subcat"],
         "recipe": eq["recipe"],
         "recipe_str": eq["recipe_str"],
+        "is_artifact": is_artifact,
+        "artifact_id": eq.get("artifact_id", ""),
+        "artifact_name": eq.get("artifact_name", ""),
+        "artifact_tier": eq.get("artifact_tier", ""),
+        "artifact_tier_label": eq.get("artifact_tier_label", ""),
+        "artifact_api_id": eq.get("artifact_api_id", ""),
+        "artifact_caerleon_price": artifact_caerleon_price,
+        "artifact_royal_price": artifact_royal_price,
+        "artifact_royal_city": artifact_royal_city,
+        "artifact_royal_city_zh": artifact_royal_city_zh,
+        "emv_price": emv_price,
+        "emv_source": emv_source,
+        "emv_city_count": int(emv_raw.get("emv_city_count", 0) or 0),
+        "emv_updated_at": emv_raw.get("emv_updated_at", ""),
+        "emv_city_prices": emv_raw.get("emv_city_prices", {}),
         "raw_cost": raw_cost,
         "cost_no_focus": cost_no_focus,
         "cost_focus": cost_focus,
