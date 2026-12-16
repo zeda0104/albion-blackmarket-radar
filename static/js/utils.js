@@ -84,6 +84,28 @@ export const formatNumber = (num) => {
   return Number(num).toLocaleString();
 };
 
+export const formatSignedNumber = (num) => {
+  if (num === null || num === undefined || isNaN(num)) return '0';
+  const n = Math.round(Number(num));
+  if (n > 0) return `+${n.toLocaleString()}`;
+  if (n < 0) return `-${Math.abs(n).toLocaleString()}`;
+  return '0';
+};
+
+export const getProfitTextClass = (num) => {
+  const n = Number(num) || 0;
+  if (n > 0) return 'text-emerald-400';
+  if (n < 0) return 'text-rose-400';
+  return 'text-gray-400';
+};
+
+export const getProfitSubTextClass = (num) => {
+  const n = Number(num) || 0;
+  if (n > 0) return 'text-emerald-500';
+  if (n < 0) return 'text-rose-500';
+  return 'text-gray-500';
+};
+
 export const safeParseJSON = (raw, fallback) => {
   if (raw === null || raw === undefined || raw === '' || raw === 'undefined' || raw === 'null') {
     return fallback;
@@ -309,7 +331,7 @@ export const GLOSSARY_ITEMS = [
     title: '安全批量 (Safe Batch) 計算公式',
     category: '風控量化',
     summary: '結合日均銷量、5 萬低利補量、單批 150 萬資金上限、現貨深度、暴漲折半與單品封頂的精算建議量。',
-    detail: '步驟：(1) 缺料(0)或無銷量(0/日)直接為 0；(2) 日銷≤100 取 round(日銷×15%)，日銷>100 取 round(15 + √((日銷-100)×100)×7.5%)；(3) 若單批淨利<5萬則補量至 ≤25%日銷；(4) 受限於 ⌊1,500,000 ÷ 實質單件成本⌋ 資金上限；(5) 受限於現貨可造量；(6) ⚠️暴漲折半後再套用單品封頂(預設50)。把滑鼠移到任何裝備的【🛡️ +批量】按鈕上可直接看到該裝備的完整算式。',
+    detail: '步驟：(1) 缺料(0)或無銷量(0/日)直接為 0；(2) 日銷≤100 取 round(日銷×15%)，日銷>100 取 round(15 + √((日銷-100)×100)×7.5%)；(3) 若單批淨利<5萬則補量至 ≤25%日銷；(4) 受限於 ⌊1,500,000 ÷ 實質單件成本⌋ 資金上限；(5) 受限於現貨可造量；(6) ⚠️暴漲折半後再套用單品封頂(預設50)。把滑鼠移到【🛡️ +批量】按鈕上，或直接點擊裝備展開明細，皆可直接查看該品項的完整算式與命中限制（手機點按卡片即可展開）。',
   },
   {
     key: 'realizable_vs_daily',

@@ -5,7 +5,7 @@ import {
   apiSaveConfig,
   apiRefreshMaterials,
   apiSaveManualMaterialPrice,
-} from './api.js?v=20261214a';
+} from './api.js?v=20261216a';
 import {
   formatMaterialAge,
   formatNumber,
@@ -13,7 +13,7 @@ import {
   getRoyalItemCost,
   safeParseJSON,
   computeSafeBatchBreakdown,
-} from './utils.js?v=20261214a';
+} from './utils.js?v=20261216a';
 
 export function useRadar(state, specs) {
   const { computed } = window.Vue;
@@ -596,6 +596,8 @@ export function useRadar(state, specs) {
 
   const getSafeBatchQty = (item) => getSafeBatchInfo(item).qty;
 
+  const canAddRadarBatch = (item) => getItemProfit(item) > 0 && getSafeBatchQty(item) > 0;
+
   const getBatchProfit = (item) => {
     const profit = getItemProfit(item);
     const qty = getSafeBatchQty(item);
@@ -691,7 +693,7 @@ export function useRadar(state, specs) {
     const tags = [];
     tags.push(onlyCraftable.value ? '僅看現貨可造' : '含缺料裝備');
     tags.push(profitFilter.value === 'all' ? '含虧損・無單品項' : '僅看可賺');
-    tags.push(costMode.value === 'focus' ? '下專注' : '無專注');
+    tags.push(costMode.value === 'focus' ? '計算模式：下專注' : '計算模式：無專注');
     tags.push(sellMode.value === 'order' ? '掛單出貨' : '即時砸單');
     if (selectedWorkshops.value && selectedWorkshops.value.length > 0) {
       tags.push(`工坊:${selectedWorkshops.value.join('+')}`);
@@ -1068,6 +1070,7 @@ export function useRadar(state, specs) {
     getWeeklyAvgProfit,
     getSafeBatchInfo,
     getSafeBatchQty,
+    canAddRadarBatch,
     getBatchProfit,
     getItemJournalSubsidy,
     getItemProfit,

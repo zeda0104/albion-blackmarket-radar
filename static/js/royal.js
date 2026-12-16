@@ -1,5 +1,5 @@
 // 皇家城市製造分頁狀態、選品排序與量化指標
-import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261214a';
+import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261216a';
 
 export function useRoyal(state, radar) {
   const { computed } = window.Vue;
@@ -75,6 +75,8 @@ export function useRoyal(state, radar) {
   };
 
   const getRoyalSafeBatchQty = (item) => getRoyalSafeBatchInfo(item).qty;
+
+  const canAddRoyalBatch = (item) => getRoyalItemProfit(item) > 0 && getRoyalSafeBatchQty(item) > 0;
 
   const getRoyalItemProfit = (item) => {
     const p = getItemPrice(item);
@@ -240,7 +242,7 @@ export function useRoyal(state, radar) {
     const tags = [];
     tags.push(royalOnlyCraftable.value ? '僅看產地現貨可造' : '含產地缺料裝備');
     tags.push(state.royalProfitFilter.value === 'all' ? '含虧損・無單品項' : '僅看可賺');
-    tags.push(costMode.value === 'focus' ? '下專注' : '無專注');
+    tags.push(costMode.value === 'focus' ? '計算模式：下專注' : '計算模式：無專注');
     if (selectedRoyalCity.value !== 'all') tags.push(`城市:${selectedRoyalCity.value}`);
     if (royalSelectedWorkshops.value && royalSelectedWorkshops.value.length > 0) {
       tags.push(`工坊:${royalSelectedWorkshops.value.join('+')}`);
@@ -463,6 +465,7 @@ export function useRoyal(state, radar) {
     countRoyalProfitableCraftable,
     getRoyalSafeBatchInfo,
     getRoyalSafeBatchQty,
+    canAddRoyalBatch,
     getRoyalItemCost,
     getRoyalItemProfit,
     getRoyalItemRoi,

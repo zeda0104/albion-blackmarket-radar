@@ -7,6 +7,9 @@ import {
   GLOSSARY_ITEMS,
   formatMaterialAge,
   formatNumber,
+  formatSignedNumber,
+  getProfitTextClass,
+  getProfitSubTextClass,
   formatSilverShort,
   formatDailyVol,
   formatTime,
@@ -17,14 +20,14 @@ import {
   getLiquidityBadgeClass,
   getCityBadgeClass,
   getTierBadgeClass,
-} from './utils.js?v=20261214a';
-import { createCoreState } from './state.js?v=20261214a';
-import { useLedger } from './ledger.js?v=20261214a';
-import { useSpecs } from './specs.js?v=20261214a';
-import { useRadar } from './radar.js?v=20261214a';
-import { useRoyal } from './royal.js?v=20261214a';
-import { useBatch } from './batch.js?v=20261214a';
-import { useMammoth } from './mammoth.js?v=20261214a';
+} from './utils.js?v=20261216a';
+import { createCoreState } from './state.js?v=20261216a';
+import { useLedger } from './ledger.js?v=20261216a';
+import { useSpecs } from './specs.js?v=20261216a';
+import { useRadar } from './radar.js?v=20261216a';
+import { useRoyal } from './royal.js?v=20261216a';
+import { useBatch } from './batch.js?v=20261216a';
+import { useMammoth } from './mammoth.js?v=20261216a';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 
@@ -40,7 +43,7 @@ const appInstance = createApp({
       radar.recomputeItemRoyalDepth(eq);
     };
     const royal = useRoyal(state, radar);
-    const batch = useBatch(state, specs, radar, ledger);
+    const batch = useBatch(state, specs, radar, ledger, royal);
     const mammoth = useMammoth(state);
 
     const handleGlobalKeydown = (e) => {
@@ -76,6 +79,9 @@ const appInstance = createApp({
       GLOSSARY_ITEMS,
       formatMaterialAge,
       formatNumber,
+      formatSignedNumber,
+      getProfitTextClass,
+      getProfitSubTextClass,
       formatSilverShort,
       formatDailyVol,
       formatTime,

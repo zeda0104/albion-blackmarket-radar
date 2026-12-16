@@ -1,6 +1,6 @@
 // 專精配置、多重擲骰品質機率、專注效率 FCE 與系統備份還原
-import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261214a';
-import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261214a';
+import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261216a';
+import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261216a';
 
 export function useSpecs(state, ledger, hooks = {}) {
   const { computed, watch } = window.Vue;

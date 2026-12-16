@@ -1,14 +1,14 @@
 // 批量製造、採購清單分拆與訂單簿盤口深度精算
-import { apiFetchMarketDepth, apiAddLedger } from './api.js?v=20261214a';
+import { apiFetchMarketDepth, apiAddLedger } from './api.js?v=20261216a';
 import {
   MAT_NAME_MAP,
   getMaterialApiId,
   getRoyalItemCost,
   computeExactPoolBuyQty,
   formatNumber,
-} from './utils.js?v=20261214a';
+} from './utils.js?v=20261216a';
 
-export function useBatch(state, specs, radar, ledger) {
+export function useBatch(state, specs, radar, ledger, royal = null) {
   const { computed, watch } = window.Vue;
   const {
     equipments,
@@ -286,9 +286,14 @@ export function useBatch(state, specs, radar, ledger) {
   };
 
   const addToBatch = (item, qty = null) => {
+    const unitProfit = radar.getItemProfit ? radar.getItemProfit(item) : 0;
+    if (unitProfit <= 0) {
+      copyTextWithFeedback('此裝備目前淨利 ≤ 0（虧損或無收單），不可加入批量清單', '虧損不可加入');
+      return;
+    }
     const addQty = (qty !== null && qty !== undefined) ? qty : (item.safe_batch_qty || 0);
     if (addQty <= 0) {
-      copyTextWithFeedback('此裝備目前材料現貨缺料 (0 件)，無法加入安全批量', '現貨缺料');
+      copyTextWithFeedback('此裝備目前材料現貨缺料或無銷量 (0 件)，無法加入安全批量', '現貨缺料');
       return;
     }
     const craftCity = 'Caerleon';
@@ -318,10 +323,15 @@ export function useBatch(state, specs, radar, ledger) {
   };
 
   const addToBatchFromRoyal = (item, qty = null) => {
+    const royalProfit = (royal && royal.getRoyalItemProfit) ? royal.getRoyalItemProfit(item) : (item.royal_profit_no_focus || 0);
+    if (royalProfit <= 0) {
+      copyTextWithFeedback('此裝備目前皇家淨利 ≤ 0（虧損或無收單），不可加入批量清單', '虧損不可加入');
+      return;
+    }
     const fallbackSafe = item.royal_safe_batch_qty !== undefined ? item.royal_safe_batch_qty : (item.safe_batch_qty || 0);
     const addQty = (qty !== null && qty !== undefined) ? qty : fallbackSafe;
     if (addQty <= 0) {
-      copyTextWithFeedback('產地目前材料現貨缺料 (0 件)，無法加入安全批量', '現貨缺料');
+      copyTextWithFeedback('產地目前材料現貨缺料或無銷量 (0 件)，無法加入安全批量', '現貨缺料');
       return;
     }
     const craftCity = item.royal_city || 'Thetford';

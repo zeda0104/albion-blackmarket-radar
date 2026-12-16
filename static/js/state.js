@@ -1,5 +1,5 @@
 // 全域響應式狀態初始化與 localStorage 持久化同步
-import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261214a';
+import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261216a';
 
 const defaultDailyQuests = [
   { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
@@ -179,12 +179,18 @@ export function createCoreState() {
 
   const copyTextWithFeedback = (text, label = '已複製') => {
     if (!text && text !== 0) return;
-    navigator.clipboard.writeText(String(text)).then(() => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(String(text)).then(() => {
+        copiedTip.value = `${label}: ${text}`;
+        setTimeout(() => { copiedTip.value = ''; }, 2500);
+      }).catch(() => {
+        copiedTip.value = `${label}: ${text}`;
+        setTimeout(() => { copiedTip.value = ''; }, 2500);
+      });
+    } else {
       copiedTip.value = `${label}: ${text}`;
       setTimeout(() => { copiedTip.value = ''; }, 2500);
-    }).catch(() => {
-      prompt('請複製以下文字：', String(text));
-    });
+    }
   };
 
   // localStorage 持久化監聽

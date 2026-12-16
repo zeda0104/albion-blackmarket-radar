@@ -892,10 +892,26 @@ class TestChecklist24Fixes(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("?v=20261214a", html)
+        self.assertIn("?v=20261216a", html)
+        self.assertNotIn("?v=20261214a", html)
         self.assertIn("黑市製造利潤計算機", html)
         self.assertIn("radarEmptyDiagnostics", html)
         self.assertIn("materialsMissingQuoteCount", html)
+
+    def test_round3_formatting_and_loss_guard_markers(self):
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("formatSignedNumber", html)
+        self.assertIn("canAddRadarBatch", html)
+        self.assertIn("canAddRoyalBatch", html)
+        self.assertIn("返還率 RRR", html)
+        self.assertIn("不可直接相加", html)
+        self.assertIn("虧損警告", html)
+        with open(os.path.join(root, "static", "js", "utils.js"), encoding="utf-8") as f:
+            utils_js = f.read()
+        self.assertIn("export const formatSignedNumber", utils_js)
+        self.assertIn("export const getProfitTextClass", utils_js)
 
 
 if __name__ == "__main__":
