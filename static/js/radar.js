@@ -7,7 +7,7 @@ import {
   apiSaveManualMaterialPrice,
   apiRefreshArtifacts,
   apiSaveManualArtifactPrice,
-} from './api.js?v=20261217a';
+} from './api.js?v=20261220a';
 import {
   formatMaterialAge,
   formatNumber,
@@ -15,7 +15,7 @@ import {
   getRoyalItemCost,
   safeParseJSON,
   computeSafeBatchBreakdown,
-} from './utils.js?v=20261217a';
+} from './utils.js?v=20261220a';
 
 export function useRadar(state, specs) {
   const { computed } = window.Vue;
@@ -24,6 +24,8 @@ export function useRadar(state, specs) {
     materials,
     artifacts,
     enchantMats,
+    refiningItems,
+    refiningResources,
     savedMaterialsCache,
     isRefreshingMaterials,
     materialsRefreshMsg,
@@ -231,6 +233,12 @@ export function useRadar(state, specs) {
       }
       if (data.enchant_mats && data.enchant_mats.length > 0) {
         enchantMats.value = data.enchant_mats;
+      }
+      if (data.refining && data.refining.length > 0) {
+        refiningItems.value = data.refining;
+      }
+      if (data.refining_resources && data.refining_resources.length > 0) {
+        refiningResources.value = data.refining_resources;
       }
       if (data.equipment_definitions && data.equipment_definitions.length > 0) {
         equipmentDefinitions.value = data.equipment_definitions;

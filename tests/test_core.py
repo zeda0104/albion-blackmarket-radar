@@ -892,8 +892,8 @@ class TestChecklist24Fixes(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("?v=20261217a", html)
-        self.assertNotIn("?v=20261216a", html)
+        self.assertIn("?v=20261220a", html)
+        self.assertNotIn("?v=20261217a", html)
         self.assertIn("量化製造與查價網", html)
         self.assertIn("radarEmptyDiagnostics", html)
         self.assertIn("materialsMissingQuoteCount", html)
@@ -1026,7 +1026,83 @@ class TestArtifactsEmvAndPriceChecker(unittest.TestCase):
         self.assertIn("royalEmvDiscountPct", html)
         self.assertIn("priceCheckerTab", html)
         self.assertIn("coming_potion", html)
-        self.assertIn("coming_refine", html)
+        self.assertIn("currentTab === 'refining'", html)
+        self.assertIn("raw_resources", html)
+
+
+class TestRefiningModule(unittest.TestCase):
+    def test_refining_recipes_rrr_focus_and_station_fee(self):
+        recipes = items_database.get_all_refining_recipes()
+        resources = items_database.get_all_refining_resource_items()
+        self.assertEqual(len(recipes), 85)
+        self.assertEqual(len(resources), 95)
+
+        # Official Albion Refining RRR: +58% -> 36.71%, +117% -> 53.92%
+        self.assertAlmostEqual(items_database.calculate_refining_rrr(False, True, 0), 0.3671, places=4)
+        self.assertAlmostEqual(items_database.calculate_refining_rrr(True, True, 0), 0.5392, places=4)
+        self.assertGreater(
+            items_database.calculate_refining_rrr(True, True, 20),
+            items_database.calculate_refining_rrr(True, True, 0),
+        )
+
+        # Official Refining Focus: 500/500 T8.3 = round(2694 / 16) = 168; 0/500 T4.0 = 54
+        self.assertEqual(items_database.get_refining_focus_cost("8.3", own_spec=100), 168)
+        self.assertEqual(items_database.get_refining_focus_cost("4.0", own_spec=0), 54)
+
+        # Official Station Fee: T4.0 iv=16, 400/100 -> round(16 * 0.1125 * 4) = 7
+        self.assertEqual(items_database.get_refining_station_fee("4.0", fee_per_100=400), 7)
+
+    def test_refining_silver_per_focus_loss_guard_and_manual_override(self):
+        recipes = items_database.get_all_refining_recipes()
+        t6_planks = next(r for r in recipes if r["id"] == "T6_PLANKS")
+
+        # Case 1: Profitable with focus, losing without focus -> silver_per_focus uses realized profit_f / focus_cost
+        lookup_gain = {
+            "T6_WOOD": {"Fort Sterling": {"sell_min": 500, "updated_at": "2026-12-20T00:00:00"}},
+            "T5_PLANKS": {"Fort Sterling": {"sell_min": 1000, "updated_at": "2026-12-20T00:00:00"}},
+            "T6_PLANKS": {"Fort Sterling": {"sell_min": 1800, "updated_at": "2026-12-20T00:00:00"}},
+        }
+        entry_gain = pricing_engine.build_refining_entry(t6_planks, lookup_gain, station_fee_rate=400, tax_rate=0.065)
+        self.assertLess(entry_gain["profit_nf"], 0)
+        self.assertGreater(entry_gain["profit_f"], 0)
+        self.assertAlmostEqual(
+            entry_gain["silver_per_focus"],
+            round(entry_gain["profit_f"] / entry_gain["focus_cost"], 1),
+            places=1,
+        )
+
+        # Case 2: Losing even WITH focus -> silver_per_focus MUST be 0.0 (never recommend burning focus for a loss)
+        lookup_loss = {
+            "T6_WOOD": {"Fort Sterling": {"sell_min": 1500, "updated_at": "2026-12-20T00:00:00"}},
+            "T5_PLANKS": {"Fort Sterling": {"sell_min": 3000, "updated_at": "2026-12-20T00:00:00"}},
+            "T6_PLANKS": {"Fort Sterling": {"sell_min": 1800, "updated_at": "2026-12-20T00:00:00"}},
+        }
+        entry_loss = pricing_engine.build_refining_entry(t6_planks, lookup_loss, station_fee_rate=400, tax_rate=0.065)
+        self.assertLess(entry_loss["profit_f"], 0)
+        self.assertEqual(entry_loss["silver_per_focus"], 0.0)
+        self.assertEqual(entry_loss["daily_10k_focus_profit"], 0)
+
+        # Manual refining resource override + API response
+        with tempfile.TemporaryDirectory() as tmp:
+            old_ref_file = scanner_module.REFINING_CACHE_FILE
+            scanner_module.REFINING_CACHE_FILE = os.path.join(tmp, "refining_cache.json")
+            try:
+                s = MarketScanner("east")
+                s.refining_resources_cache = [{
+                    "api_id": "T4_WOOD",
+                    "name": "T4.0 原木",
+                    "city_prices": {c: {"sell_min": 0, "buy_max": 0, "updated_at": ""} for c in pricing_engine.REFINING_SIX_CITIES},
+                }]
+                updated = s.update_manual_refining_resource_price("T4_WOOD", "Fort Sterling", 95)
+                self.assertIsNotNone(updated)
+                self.assertEqual(updated["best_price"], 95)
+                self.assertEqual(updated["best_city"], "Fort Sterling")
+            finally:
+                scanner_module.REFINING_CACHE_FILE = old_ref_file
+
+        api_res = app.get_refining()
+        self.assertTrue(api_res["success"])
+        self.assertEqual(api_res["count"], 85)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 // 皇家城市製造分頁狀態、選品排序與量化指標（支援黑市出貨 & 預估市價折數批發）
-import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261217a';
+import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261220a';
 
 export function useRoyal(state, radar, specs = null) {
   const { computed } = window.Vue;

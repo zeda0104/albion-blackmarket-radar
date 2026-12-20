@@ -67,6 +67,7 @@ scanner.inner_spec = _init_specs.get("inner_spec", 100)
 scanner.outer_spec = _init_specs.get("outer_spec", 100)
 scanner.item_specs = _init_specs.get("item_specs") or {}
 scanner.mastery_specs = _init_specs.get("mastery_specs") or {}
+scanner.refining_specs = _init_specs.get("refining_specs") or {}
 scanner.food = _init_specs.get("food_type", "kraken")
 scanner.custom_rune_prices = _init_specs.get("rune_custom_prices", {"T4": None, "T5": None, "T6": None, "T7": None, "T8": None})
 os.makedirs("static", exist_ok=True)
@@ -224,6 +225,8 @@ def get_radar_data():
         "materials": scanner.materials_cache,
         "artifacts": scanner.artifacts_cache,
         "enchant_mats": scanner.enchant_mats_cache,
+        "refining": scanner.refining_cache,
+        "refining_resources": scanner.refining_resources_cache,
         "equipments": scanner.equipment_cache,
         "equipment_definitions": EQUIPMENT_DEFINITIONS
     }
@@ -363,6 +366,52 @@ def set_manual_artifact_price(req: ManualArtifactPriceRequest):
         "artifacts": scanner.artifacts_cache,
     }
 
+
+class ManualRefiningPriceRequest(BaseModel):
+    api_id: str
+    city: str = "Fort Sterling"
+    price: int
+
+
+@app.get("/api/refining")
+def get_refining():
+    """獲取 85 條六大城資源精煉套利資料與 95 款原材/T3/石磚跨城報價"""
+    if not scanner.refining_cache:
+        scanner.recalculate_refining()
+    return {
+        "success": True,
+        "refining": scanner.refining_cache,
+        "refining_resources": scanner.refining_resources_cache,
+        "count": len(scanner.refining_cache),
+    }
+
+
+@app.post("/api/refining/refresh")
+def refresh_refining():
+    """獨立極速刷新精煉原材、T3 與石磚之六大主城報價並重算精煉套利表"""
+    return scanner.refresh_refining_only()
+
+
+@app.post("/api/refining/manual-price", dependencies=[Depends(verify_write_access)])
+def set_manual_refining_price(req: ManualRefiningPriceRequest):
+    """手動覆寫精煉原始資源 / T3 材 / 石磚在指定城市的直購報價"""
+    try:
+        updated = scanner.update_manual_refining_resource_price(
+            api_id=req.api_id,
+            city=req.city,
+            price=req.price,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if updated is None:
+        raise HTTPException(status_code=404, detail="找不到對應的精煉資源項目")
+    return {
+        "success": True,
+        "resource": updated,
+        "refining_resources": scanner.refining_resources_cache,
+        "refining": scanner.refining_cache,
+    }
+
 @app.get("/api/ledger")
 def get_ledger():
     return ledger_manager.get_ledger_records()
@@ -410,6 +459,7 @@ class SpecsRequest(BaseModel):
     food_type: Optional[str] = "kraken"
     item_specs: Optional[Dict[str, int]] = {}
     mastery_specs: Optional[Dict[str, int]] = {}
+    refining_specs: Optional[Dict[str, Dict[str, int]]] = {}
     user_base_capital: Optional[int] = None
     mammoth_target: Optional[int] = None
     rune_custom_prices: Optional[Dict[str, Optional[int]]] = {}
@@ -442,6 +492,9 @@ def save_specs(req: SpecsRequest):
         scanner.item_specs = req.item_specs
     if req.mastery_specs is not None:
         scanner.mastery_specs = req.mastery_specs
+    if req.refining_specs is not None:
+        scanner.refining_specs = req.refining_specs
+        scanner.recalculate_refining()
     if req.food_type is not None:
         scanner.food = req.food_type
     if req.rune_custom_prices is not None:

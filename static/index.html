@@ -29,7 +29,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=20261217a">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261220a">
 </head>
 <body class="min-h-screen">
   <!-- 啟動載入與舊快取防黑屏診斷畫面 -->
@@ -165,15 +165,17 @@
               <span v-if="!sidebarCollapsed" class="text-[9px] px-1.5 py-0.2 rounded bg-gray-800 text-gray-400 border border-gray-700">規劃中</span>
             </button>
 
-            <button @click="currentTab = 'coming_refine'; mobileSidebarOpen = false"
-                    :title="sidebarCollapsed ? '資源精煉（預留擴充）' : ''"
-                    :class="currentTab === 'coming_refine' ? 'bg-sky-600/20 text-sky-300 border-sky-500/50 font-bold' : 'text-gray-400 hover:bg-albion-hover border-transparent'"
+            <button @click="currentTab = 'refining'; mobileSidebarOpen = false"
+                    :title="sidebarCollapsed ? '六大城資源精煉套利 (85 條 T4~T8 路線)' : ''"
+                    :class="currentTab === 'refining' ? 'bg-sky-600/25 text-sky-300 border-sky-500/60 font-bold' : 'text-gray-300 hover:bg-albion-hover border-transparent'"
                     class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition">
               <span class="flex items-center space-x-2.5 min-w-0">
                 <span class="text-base shrink-0">⚒️</span>
-                <span v-if="!sidebarCollapsed" class="truncate">資源精煉</span>
+                <span v-if="!sidebarCollapsed" class="truncate">資源精煉套利</span>
               </span>
-              <span v-if="!sidebarCollapsed" class="text-[9px] px-1.5 py-0.2 rounded bg-gray-800 text-gray-400 border border-gray-700">規劃中</span>
+              <span v-if="!sidebarCollapsed" class="text-[10px] px-1.5 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-700/50 font-mono font-bold" title="目前條件下可獲利精煉路線數">
+                {{ refiningProfitableCount }}
+              </span>
             </button>
           </div>
 
@@ -190,8 +192,8 @@
                 <span class="text-base shrink-0">🔍</span>
                 <span v-if="!sidebarCollapsed" class="truncate">全城查價網</span>
               </span>
-              <span v-if="!sidebarCollapsed" class="text-[10px] px-1.5 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-700/50 font-mono">
-                {{ materials.length + artifacts.length }}
+                <span v-if="!sidebarCollapsed" class="text-[10px] px-1.5 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-700/50 font-mono">
+                {{ materials.length + artifacts.length + refiningResources.length }}
               </span>
             </button>
           </div>
@@ -2849,6 +2851,12 @@
                   <span :class="{'animate-spin inline-block': isRefreshingArtifacts}">✨</span>
                   <span>{{ isRefreshingArtifacts ? '更新神器中...' : '更新神器＆附魔石' }}</span>
                 </button>
+                <button @click="refreshRefining"
+                        :disabled="isRefreshingRefining || isScanning"
+                        class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold shadow flex items-center space-x-1.5 transition">
+                  <span :class="{'animate-spin inline-block': isRefreshingRefining}">⛏️</span>
+                  <span>{{ isRefreshingRefining ? '更新原材中...' : '更新精煉原材' }}</span>
+                </button>
               </div>
             </div>
 
@@ -2861,6 +2869,12 @@
                   <span>🪵 精煉原料</span>
                   <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ materials.length }}</span>
                 </button>
+                <button @click="priceCheckerTab = 'raw_resources'"
+                        :class="priceCheckerTab === 'raw_resources' ? 'bg-sky-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                        class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
+                  <span>⛏️ 原材 &amp; T3 / 石磚</span>
+                  <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ refiningResources.length }}</span>
+                </button>
                 <button @click="priceCheckerTab = 'artifacts'"
                         :class="priceCheckerTab === 'artifacts' ? 'bg-purple-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
                         class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
@@ -2868,7 +2882,7 @@
                   <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ artifacts.length }}</span>
                 </button>
                 <button @click="priceCheckerTab = 'enchant'"
-                        :class="priceCheckerTab === 'enchant' ? 'bg-sky-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                        :class="priceCheckerTab === 'enchant' ? 'bg-indigo-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
                         class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
                   <span>🔮 符文・魂石・遺跡</span>
                   <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ enchantMats.length || 15 }}</span>
@@ -3213,6 +3227,80 @@
                   <tr v-if="filteredPriceCheckerEnchant.length === 0">
                     <td :colspan="2 + MARKET_CITIES.length" class="py-8 text-center text-gray-400 font-sans">
                       點擊上方「✨ 更新神器＆附魔石」即可抓取全城符文、魂石、遺跡報價
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 子視圖 D：95 款原始採集材、T3 精煉材與石磚 6 城比價網 -->
+          <div v-show="priceCheckerTab === 'raw_resources'" class="bg-albion-panel border border-albion-border rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-albion-card text-gray-400 border-b border-albion-border font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3 min-w-[180px] sticky-col-name bg-albion-card">原始資源 / T3 / 石磚</th>
+                    <th class="py-2.5 px-2 text-right min-w-[100px] text-emerald-300">皇家最低直購</th>
+                    <th v-for="c in MARKET_CITIES.slice(0, 6)" :key="'raw_hdr_' + c.id" class="py-2.5 px-2 text-right min-w-[115px]">
+                      <span class="px-1.5 py-0.5 rounded border text-[10px]" :class="c.badgeClass">{{ c.short }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-albion-border/40 font-mono">
+                  <tr v-for="resItem in filteredPriceCheckerRawResources" :key="resItem.api_id" class="hover:bg-albion-hover/60 transition">
+                    <td class="py-2 px-3 font-sans sticky-col-name">
+                      <div class="flex items-center space-x-1.5">
+                        <span>{{ resItem.icon }}</span>
+                        <span class="text-[10px] px-1.5 py-0.2 rounded font-bold font-mono" :class="getTierBadgeClass(resItem.tier)">T{{ resItem.tier }}</span>
+                        <span class="font-bold text-white">{{ resItem.short_name }}</span>
+                        <button @click="copyTextWithFeedback(resItem.name, '已複製資源名稱')" class="text-gray-400 hover:text-amber-300 text-[10px]" title="複製名稱">📋</button>
+                      </div>
+                      <div class="text-[10px] text-gray-400 mt-0.5">
+                        {{ resItem.kind === 't3_refined' ? 'T3 精煉底材' : (resItem.kind === 'refined' ? '石磚成品' : '採集原材') }} · 盛產 {{ resItem.origin_short }}
+                      </div>
+                    </td>
+                    <td class="py-2 px-2 text-right whitespace-nowrap">
+                      <div v-if="resItem.best_price > 0">
+                        <div class="font-bold text-emerald-300">{{ formatNumber(resItem.best_price) }}</div>
+                        <div class="text-[9px] text-gray-400 font-sans">{{ resItem.best_city_zh }}</div>
+                      </div>
+                      <span v-else class="text-gray-500">-</span>
+                    </td>
+                    <td v-for="c in MARKET_CITIES.slice(0, 6)" :key="resItem.api_id + '_' + c.id" class="py-2 px-2 text-right whitespace-nowrap">
+                      <div v-if="editingRefResKey === `${resItem.api_id}_${c.id}`" class="flex items-center justify-end space-x-1">
+                        <input type="number" min="1" v-model.number="editingRefResPrice"
+                               @keyup.enter="saveManualRefResPrice(resItem, c.id)"
+                               @keyup.esc="cancelEditRefResPrice"
+                               class="w-20 px-1 py-0.5 bg-albion-card border border-sky-500 rounded text-white text-right text-[11px] font-mono focus:outline-none">
+                        <button @click="saveManualRefResPrice(resItem, c.id)" :disabled="isSavingManualRefRes" class="px-1 py-0.5 rounded bg-emerald-700 text-white text-[10px]">✓</button>
+                        <button v-if="resItem.city_prices && resItem.city_prices[c.id] && resItem.city_prices[c.id].is_manual" @click="saveManualRefResPrice(resItem, c.id, true)" class="px-1 py-0.5 rounded bg-amber-800 text-amber-100 text-[10px]" title="重設">🔄</button>
+                        <button @click="cancelEditRefResPrice" class="px-1 py-0.5 rounded bg-gray-700 text-gray-200 text-[10px]">✕</button>
+                      </div>
+                      <div v-else class="space-y-0.5">
+                        <div class="flex items-center justify-end space-x-1">
+                          <span class="font-bold"
+                                :class="(resItem.city_prices && resItem.city_prices[c.id] && resItem.city_prices[c.id].sell_min > 0)
+                                  ? (resItem.best_city === c.id ? 'text-emerald-300' : 'text-gray-200')
+                                  : 'text-gray-600'">
+                            {{ (resItem.city_prices && resItem.city_prices[c.id] && resItem.city_prices[c.id].sell_min > 0) ? formatNumber(resItem.city_prices[c.id].sell_min) : '-' }}
+                          </span>
+                          <button @click="startEditRefResPrice(resItem, c.id)" title="手動覆寫原材價格（即時連動精煉頁）" class="text-[9px] text-amber-300/80 hover:text-amber-200">✏️</button>
+                          <button @click="openGenericDepthModal(resItem.api_id, resItem.name, resItem.tier, c.id, c.zh, (resItem.city_prices && resItem.city_prices[c.id]) ? resItem.city_prices[c.id].sell_min : 0)"
+                                  title="查看即時盤口深度" class="text-[9px] text-sky-400/80 hover:text-sky-200">🔍</button>
+                        </div>
+                        <div v-if="resItem.city_prices && resItem.city_prices[c.id] && resItem.city_prices[c.id].updated_at" class="flex items-center justify-end space-x-1">
+                          <span v-if="resItem.city_prices[c.id].is_manual" class="text-[8px] px-1 rounded bg-amber-950 text-amber-300 font-sans">手動</span>
+                          <span class="text-[9px] px-1 rounded" :class="getPriceAgeBadgeClass(formatMaterialAge(resItem.city_prices[c.id].updated_at).level)">
+                            {{ formatMaterialAge(resItem.city_prices[c.id].updated_at).badge }}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr v-if="filteredPriceCheckerRawResources.length === 0">
+                    <td :colspan="8" class="py-8 text-center text-gray-400 font-sans">
+                      查無符合條件的原材，請調整篩選或點擊上方「⛏️ 更新精煉原材」
                     </td>
                   </tr>
                 </tbody>
@@ -3728,26 +3816,437 @@
           </div>
         </div>
 
-        <div v-show="currentTab === 'coming_refine'" class="bg-albion-panel border border-sky-700/40 rounded-xl p-6 space-y-4">
-          <div class="flex items-center space-x-3">
-            <span class="text-3xl">⚒️</span>
-            <div>
-              <h2 class="text-base font-bold text-sky-300">六大城資源精煉套利模組（架構已預留）</h2>
-              <p class="text-xs text-gray-400 mt-0.5">將原木／原礦／生皮／纖維／原石跨城採購與產地 36.7%~53.9% 精煉返還完整整合。</p>
+        <!-- ================= ⚒️ 六大城資源精煉套利 TAB ================= -->
+        <div v-show="currentTab === 'refining'" class="space-y-4">
+          <!-- KPI 摘要看板 (4 卡) -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-albion-panel border border-albion-border rounded-lg p-3">
+              <div class="text-[11px] text-gray-400 flex items-center justify-between">
+                <span>全庫精煉路線 (木/皮/布/鐵/石)</span>
+                <span class="text-[9px] px-1 rounded bg-sky-950 text-sky-300 border border-sky-800/60">85 條</span>
+              </div>
+              <div class="text-xl font-bold text-white mt-0.5 font-mono">
+                {{ refiningProfitableCount }} <span class="text-xs text-gray-400 font-normal">/ {{ evaluatedRefiningList.length || 85 }} 可獲利</span>
+              </div>
+              <div class="text-[10px] text-emerald-400 mt-0.5">
+                無專注直接可賺：<b class="font-mono">{{ refiningNoFocusProfitableCount }}</b> 條（RRR {{ (refiningCurrentRrrNf * 100).toFixed(1) }}%）
+              </div>
+            </div>
+
+            <div class="bg-gradient-to-br from-purple-950/50 via-albion-panel to-albion-panel border border-purple-500/40 rounded-lg p-3">
+              <div class="text-[11px] text-purple-300 font-bold flex items-center justify-between">
+                <span>🎯 今日專注效率榜首</span>
+                <span class="text-[9px] px-1.5 py-0.2 rounded bg-purple-900/70 text-purple-200">銀/點專注</span>
+              </div>
+              <div class="text-xl font-bold text-purple-300 mt-0.5 font-mono">
+                {{ refiningTopFocusItem ? `+${refiningTopFocusItem.silverPerFocus}` : '-' }} <span class="text-xs font-normal text-purple-200/80">銀/點</span>
+              </div>
+              <div class="text-[10px] text-gray-300 truncate mt-0.5">
+                {{ refiningTopFocusItem ? `${refiningTopFocusItem.icon} ${refiningTopFocusItem.name} (${refiningTopFocusItem.bonus_city_short} · ${refiningTopFocusItem.focusCost}點/件)` : '尚無正利潤品項' }}
+              </div>
+            </div>
+
+            <div class="bg-gradient-to-br from-amber-950/40 via-albion-panel to-albion-panel border border-amber-500/40 rounded-lg p-3">
+              <div class="text-[11px] text-amber-300 font-bold flex items-center justify-between">
+                <span>💰 10,000 專注滿額日收益榜首</span>
+                <span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-200">單日極限</span>
+              </div>
+              <div class="text-xl font-bold text-amber-300 mt-0.5 font-mono">
+                {{ refiningTop10kItem ? `+${formatNumber(refiningTop10kItem.daily10kProfit)}` : '-' }} <span class="text-xs font-normal text-amber-200/80">銀/日</span>
+              </div>
+              <div class="text-[10px] text-gray-300 truncate mt-0.5">
+                {{ refiningTop10kItem ? `${refiningTop10kItem.icon} ${refiningTop10kItem.name} (約 ${refiningTop10kItem.craftsPer10k} 件)` : '-' }}
+              </div>
+            </div>
+
+            <div class="bg-albion-panel border border-sky-800/50 rounded-lg p-3 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] text-sky-300 font-bold">⚒️ 加成精煉城 RRR</span>
+                <button @click="refreshRefining" :disabled="isRefreshingRefining"
+                        class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[10px] font-bold transition">
+                  {{ isRefreshingRefining ? '⏳ 更新中...' : '🔄 刷新精煉' }}
+                </button>
+              </div>
+              <div class="text-sm font-mono font-bold text-white mt-1">
+                無專注 <span class="text-emerald-300">{{ (refiningCurrentRrrNf * 100).toFixed(1) }}%</span>
+                ｜下專注 <span class="text-sky-300">{{ (refiningCurrentRrrF * 100).toFixed(1) }}%</span>
+              </div>
+              <div class="text-[10px] text-gray-400 truncate mt-0.5">
+                {{ refiningRefreshMsg || (refiningDailyBonus > 0 ? `已套用今日精煉活動 +${refiningDailyBonus}%` : '白木 / 藍皮 / 綠布 / 紫鐵 / 黃石 (+40% 加成)') }}
+              </div>
             </div>
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
-              <div class="font-bold text-white">🚚 產地精煉加成矩陣</div>
-              <div class="text-gray-400">白城木板、藍城皮革、綠城布料、紫城金屬條、黃城石磚（+40% 產量加成）。</div>
+
+          <!-- 控制與策略篩選面板 -->
+          <div class="bg-albion-panel border border-albion-border rounded-xl p-3.5 space-y-3 text-xs">
+            <!-- 第一列：資源家族 + 階級 + 附魔 -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-gray-400 font-medium mr-1">資源:</span>
+                <button v-for="fam in REFINING_FAMILIES" :key="'rf_fam_' + fam.key"
+                        @click="refiningFamily = fam.key"
+                        :class="refiningFamily === fam.key ? 'bg-sky-600 text-white font-bold shadow ring-1 ring-sky-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
+                        class="px-2.5 py-1 rounded-lg transition flex items-center space-x-1">
+                  <span>{{ fam.icon }}</span>
+                  <span>{{ fam.label }}</span>
+                  <span v-if="fam.key !== 'all'" class="text-[9px] opacity-80">({{ fam.cityShort }})</span>
+                </button>
+              </div>
+
+              <button @click="showRefiningSpecsPanel = !showRefiningSpecsPanel"
+                      :class="showRefiningSpecsPanel ? 'bg-purple-600 text-white font-bold' : 'bg-albion-card text-purple-300 border border-purple-700/60 hover:bg-purple-950/50'"
+                      class="px-3 py-1 rounded-lg transition flex items-center space-x-1.5">
+                <span>🎛️ 精煉專精配置 (影響專注點)</span>
+                <span>{{ showRefiningSpecsPanel ? '▲' : '▼' }}</span>
+              </button>
             </div>
-            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
-              <div class="font-bold text-white">🎯 單點專注收益 (Silver/Focus)</div>
-              <div class="text-gray-400">自動比對 T4.0~T8.3 各階級精煉之專注回報，與裝備製造橫向比較。</div>
+
+            <!-- 內嵌精煉專精配置抽屜 (5 資源 × T4~T8) -->
+            <div v-if="showRefiningSpecsPanel" class="bg-albion-dark/90 border border-purple-500/40 rounded-lg p-3 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="text-purple-200 font-bold">
+                  🎯 精煉星盤專精設定（官方 FCE ＝ 該階專精 × 250 ＋ 同系五階總和 × 30，500/500 滿專注可省 16 倍專注點）
+                </div>
+                <span class="text-gray-400">修改後自動儲存至 data/specs.json</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
+                <div v-for="fam in REFINING_FAMILIES.filter(f => f.key !== 'all')" :key="'rf_spec_' + fam.key"
+                     class="bg-albion-card border border-albion-border rounded-lg p-2.5 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-white">{{ fam.icon }} {{ fam.label }} <span class="text-[10px] text-purple-300 font-mono">({{ getRefiningFamilyTotalSpec(fam.key) }}/500)</span></span>
+                    <div class="flex space-x-1">
+                      <button @click="setRefiningFamilyAllMax(fam.key, 100)" class="px-1.5 py-0.2 rounded bg-purple-900/70 hover:bg-purple-700 text-purple-200 text-[9px]">全100</button>
+                      <button @click="setRefiningFamilyAllMax(fam.key, 0)" class="px-1.5 py-0.2 rounded bg-gray-800 hover:bg-gray-700 text-gray-300 text-[9px]">歸0</button>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-5 gap-1 text-center">
+                    <div v-for="t in [4, 5, 6, 7, 8]" :key="fam.key + '_t' + t">
+                      <div class="text-[9px] text-gray-400 font-mono">T{{ t }}</div>
+                      <input type="number" min="0" max="100"
+                             :value="getRefiningSpec(fam.key, t)"
+                             @change="setRefiningSpec(fam.key, t, $event.target.value)"
+                             class="w-full px-1 py-0.5 bg-albion-dark border border-albion-border rounded text-center text-white font-mono text-[11px] focus:border-purple-500 focus:outline-none">
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="p-3.5 rounded-lg bg-albion-card border border-albion-border space-y-1">
-              <div class="font-bold text-white">⚖️ 載重與跨城運貨試算</div>
-              <div class="text-gray-400">對照現有全城查價網即時價差，估算單趟猛獁象／冬熊精煉淨利。</div>
+
+            <!-- 第二列：大階級 & 附魔篩選 -->
+            <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-albion-border/40">
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="text-gray-400 font-medium mr-1">階級:</span>
+                <button @click="refiningMajorTiers = []"
+                        :class="refiningMajorTiers.length === 0 ? 'bg-indigo-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
+                        class="px-2 py-0.5 rounded">全部</button>
+                <button v-for="t in ['4','5','6','7','8']" :key="'rf_mt_' + t"
+                        @click="toggleRefiningMajorTier(t)"
+                        :class="refiningMajorTiers.includes(t) ? 'bg-indigo-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
+                        class="px-2 py-0.5 rounded font-mono">T{{ t }}</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="text-gray-400 font-medium mr-1">附魔:</span>
+                <button @click="refiningEnchants = []"
+                        :class="refiningEnchants.length === 0 ? 'bg-purple-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
+                        class="px-2 py-0.5 rounded">全部</button>
+                <button v-for="e in [{v:'0',l:'.0'},{v:'1',l:'.1'},{v:'2',l:'.2'},{v:'3',l:'.3'}]" :key="'rf_en_' + e.v"
+                        @click="toggleRefiningEnchant(e.v)"
+                        :class="refiningEnchants.includes(e.v) ? 'bg-purple-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
+                        class="px-2 py-0.5 rounded font-mono">{{ e.l }}</button>
+              </div>
+              <div class="flex-1 min-w-[160px] max-w-xs relative">
+                <input type="text" v-model="refiningSearch" placeholder="搜尋資源或城市 (例: T7.2, 皮革, 白城)..."
+                       class="w-full px-2.5 py-1 pr-6 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-sky-500">
+                <button v-if="refiningSearch" @click="refiningSearch = ''" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white">✕</button>
+              </div>
+            </div>
+
+            <!-- 第三列：專注、採購、出貨、每日加成、稅費與排序 -->
+            <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-albion-border/40">
+              <div class="inline-flex rounded p-0.5 bg-albion-dark border border-albion-border">
+                <button @click="refiningUseFocus = true"
+                        :class="refiningUseFocus ? 'bg-sky-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                        class="px-2.5 py-1 rounded transition">🔥 下專注 ({{ (refiningCurrentRrrF * 100).toFixed(1) }}%)</button>
+                <button @click="refiningUseFocus = false"
+                        :class="!refiningUseFocus ? 'bg-emerald-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                        class="px-2.5 py-1 rounded transition">⚙️ 無專注 ({{ (refiningCurrentRrrNf * 100).toFixed(1) }}%)</button>
+              </div>
+
+              <div class="flex items-center space-x-1.5">
+                <span class="text-gray-400">採購:</span>
+                <select v-model="refiningBuyMode" class="px-2 py-1 bg-albion-card border border-albion-border rounded text-gray-200 focus:outline-none focus:border-sky-500">
+                  <option value="bonus_city">🏙️ 加成城直買 (免運貨)</option>
+                  <option value="cheapest_royal">🚚 皇家五城最低價 (跨城拉貨)</option>
+                </select>
+              </div>
+
+              <div class="flex items-center space-x-1.5">
+                <span class="text-gray-400">出貨:</span>
+                <select v-model="refiningSellTarget" class="px-2 py-1 bg-albion-card border border-albion-border rounded text-gray-200 focus:outline-none focus:border-sky-500">
+                  <option value="bonus_city">🏙️ 加成城就地掛賣</option>
+                  <option value="best_city">📈 六城最高價城</option>
+                  <option value="Caerleon">👑 紅城 (Caerleon)</option>
+                  <option value="Fort Sterling">🏰 白城 (Fort Sterling)</option>
+                  <option value="Martlock">🛡️ 藍城 (Martlock)</option>
+                  <option value="Lymhurst">🌲 綠城 (Lymhurst)</option>
+                  <option value="Thetford">🔮 紫城 (Thetford)</option>
+                  <option value="Bridgewatch">🏜️ 黃城 (Bridgewatch)</option>
+                </select>
+              </div>
+
+              <div class="flex items-center space-x-1">
+                <span class="text-gray-400">每日加成:</span>
+                <div class="inline-flex rounded p-0.5 bg-albion-dark border border-albion-border">
+                  <button v-for="b in [0, 10, 20]" :key="'rf_db_' + b"
+                          @click="refiningDailyBonus = b"
+                          :class="Number(refiningDailyBonus) === b ? 'bg-amber-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                          class="px-2 py-0.5 rounded font-mono transition">{{ b === 0 ? '無' : '+' + b + '%' }}</button>
+                </div>
+              </div>
+
+              <div class="flex items-center space-x-1">
+                <span class="text-gray-400">稅率:</span>
+                <input type="number" min="0" max="20" step="0.5" v-model.number="refiningTaxPct"
+                       class="w-14 px-1.5 py-0.5 bg-albion-card border border-albion-border rounded text-right text-amber-300 font-mono">
+                <span class="text-gray-400">%</span>
+              </div>
+
+              <div class="flex items-center space-x-1">
+                <span class="text-gray-400">工坊稅:</span>
+                <input type="number" min="0" max="9999" step="50" v-model.number="refiningStationFee"
+                       class="w-16 px-1.5 py-0.5 bg-albion-card border border-albion-border rounded text-right text-sky-300 font-mono">
+                <span class="text-gray-500 text-[10px]">/100營養</span>
+              </div>
+
+              <div class="flex items-center space-x-1.5 ml-auto">
+                <label class="inline-flex items-center space-x-1.5 cursor-pointer text-gray-300">
+                  <input type="checkbox" v-model="refiningOnlyProfitable" class="rounded bg-albion-card text-emerald-500 focus:ring-0">
+                  <span>僅看可賺</span>
+                </label>
+                <select v-model="refiningSortBy" class="px-2 py-1 bg-albion-card border border-albion-border rounded text-sky-300 font-bold focus:outline-none">
+                  <option value="silver_per_focus_desc">🎯 專注效率 (銀/點)</option>
+                  <option value="daily_10k_desc">💰 10k 專注日收益</option>
+                  <option value="profit_desc">📈 單件淨利</option>
+                  <option value="roi_desc">📊 投報率 ROI%</option>
+                  <option value="profit_nf_desc">⚙️ 無專注淨利</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- 精煉套利主表 -->
+          <div class="bg-albion-panel border border-albion-border rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-albion-card text-gray-400 border-b border-albion-border font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3 min-w-[175px] sticky-col-name bg-albion-card">精煉成品 / 加成城</th>
+                    <th class="py-2.5 px-2 min-w-[210px]">單件材料配方 &amp; 採購城</th>
+                    <th class="py-2.5 px-2 text-right min-w-[105px]">實質成本 (含稅)</th>
+                    <th class="py-2.5 px-2 text-right min-w-[115px]">目標售價 (出貨城)</th>
+                    <th class="py-2.5 px-2 text-right min-w-[120px]">單件淨利 (ROI)</th>
+                    <th class="py-2.5 px-2 text-right min-w-[115px] text-purple-300">🎯 專注效率</th>
+                    <th class="py-2.5 px-2 text-right min-w-[130px] text-amber-300">💰 10,000 專注日利</th>
+                    <th class="py-2.5 px-3 text-center min-w-[80px]">批量試算</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-albion-border/40 font-mono">
+                  <template v-for="r in filteredRefiningList" :key="r.id">
+                    <tr @click="toggleExpandRefining(r.id)"
+                        class="hover:bg-albion-hover/70 transition cursor-pointer"
+                        :class="!r.hasAllQuotes ? 'opacity-55 bg-slate-950/60' : (r.activeProfit > 0 ? 'bg-emerald-950/15' : '')">
+                      <td class="py-2.5 px-3 font-sans sticky-col-name whitespace-nowrap">
+                        <div class="flex items-center space-x-1.5">
+                          <span>{{ r.icon }}</span>
+                          <span class="px-1.5 py-0.2 rounded font-mono font-bold text-[10px]" :class="getTierBadgeClass(r.tier)">T{{ r.tier }}</span>
+                          <span class="font-bold text-white">{{ r.refined_name }}</span>
+                          <button @click.stop="copyTextWithFeedback(r.name, '已複製精煉成品名')" class="text-gray-400 hover:text-amber-300 text-[10px]" title="複製名稱">📋</button>
+                        </div>
+                        <div class="flex items-center space-x-1.5 mt-0.5 text-[10px]">
+                          <span class="px-1.5 py-0.2 rounded border" :class="getCityBadgeClass(r.bonus_city)">{{ r.bonus_city_short }}精煉</span>
+                          <span class="px-1 py-0.2 rounded font-mono" :class="getPriceAgeBadgeClass(r.price_age_level)">{{ r.price_age_badge }}</span>
+                        </div>
+                      </td>
+
+                      <td class="py-2.5 px-2 font-sans text-[11px]" @click.stop>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-gray-300">{{ r.raw_qty }}× T{{ r.tier }} {{ r.raw_name }}</span>
+                          <span class="font-mono flex items-center space-x-1">
+                            <span class="text-[10px] text-sky-300">{{ r.rawPick.cityShort }}</span>
+                            <span class="font-bold" :class="r.rawPick.price > 0 ? 'text-white' : 'text-rose-400'">{{ r.rawPick.price > 0 ? formatNumber(r.rawPick.price) : '缺價' }}</span>
+                            <button @click="openGenericDepthModal(r.raw_api_id, `T${r.tier} ${r.raw_name}`, r.tier, r.rawPick.city, r.rawPick.cityShort, r.rawPick.price)"
+                                    class="text-[9px] text-sky-400 hover:text-white" title="查原材盤口深度">🔍</button>
+                          </span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 mt-0.5">
+                          <span class="text-gray-400">1× T{{ r.prev_tier }} {{ r.refined_name }}</span>
+                          <span class="font-mono flex items-center space-x-1">
+                            <span class="text-[10px] text-amber-300">{{ r.prevPick.cityShort }}</span>
+                            <span class="font-bold" :class="r.prevPick.price > 0 ? 'text-gray-200' : 'text-rose-400'">{{ r.prevPick.price > 0 ? formatNumber(r.prevPick.price) : '缺價' }}</span>
+                            <button @click="openGenericDepthModal(r.prev_api_id, `T${r.prev_tier} ${r.refined_name}`, r.prev_tier, r.prevPick.city, r.prevPick.cityShort, r.prevPick.price)"
+                                    class="text-[9px] text-sky-400 hover:text-white" title="查下階材盤口深度">🔍</button>
+                          </span>
+                        </div>
+                      </td>
+
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        <div class="font-bold text-amber-300">{{ r.activeCost > 0 ? formatNumber(r.activeCost) : '-' }}</div>
+                        <div class="text-[9px] text-gray-400 font-sans">
+                          原耗 {{ formatNumber(r.rawInputCost) }} · 稅 {{ formatNumber(r.stationFee) }}
+                        </div>
+                      </td>
+
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        <div class="font-bold text-white">{{ r.sellPick.price > 0 ? formatNumber(r.sellPick.price) : '-' }}</div>
+                        <div class="text-[9px] text-emerald-300 font-sans">
+                          📍 {{ r.sellPick.cityShort }} · 實收 {{ formatNumber(r.netRev) }}
+                        </div>
+                      </td>
+
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        <div v-if="r.hasAllQuotes">
+                          <div class="font-bold text-sm" :class="getProfitTextClass(r.activeProfit)">
+                            {{ formatSignedNumber(r.activeProfit) }}
+                          </div>
+                          <div class="text-[10px] font-bold" :class="getProfitSubTextClass(r.activeProfit)">
+                            ROI {{ r.activeRoi }}%
+                          </div>
+                        </div>
+                        <span v-else class="text-gray-500 font-sans text-[11px]">缺報價</span>
+                      </td>
+
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        <div class="font-bold text-sm" :class="r.silverPerFocus > 0 ? 'text-purple-300' : 'text-gray-500'">
+                          {{ r.silverPerFocus > 0 ? `+${r.silverPerFocus}` : '0' }} <span class="text-[10px] font-normal">銀/點</span>
+                        </div>
+                        <div class="text-[9px] text-gray-400">{{ r.focusCost }} 點專注/件</div>
+                      </td>
+
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        <div class="font-bold text-sm" :class="r.daily10kProfit > 0 ? 'text-amber-300' : 'text-gray-500'">
+                          {{ r.daily10kProfit > 0 ? formatSignedNumber(r.daily10kProfit) : '0' }}
+                        </div>
+                        <div class="text-[9px] text-gray-400 font-sans">可精煉 {{ formatNumber(r.craftsPer10k) }} 件</div>
+                      </td>
+
+                      <td class="py-2.5 px-3 text-center whitespace-nowrap" @click.stop>
+                        <button @click="toggleExpandRefining(r.id)"
+                                class="px-2.5 py-1 rounded text-[11px] font-bold transition"
+                                :class="expandedRefiningId === r.id ? 'bg-sky-600 text-white' : 'bg-albion-card hover:bg-sky-700 text-sky-300 border border-sky-700/60'">
+                          {{ expandedRefiningId === r.id ? '▲ 收合' : '📐 試算' }}
+                        </button>
+                      </td>
+                    </tr>
+
+                    <!-- 展開：📐 精煉批量循環模擬器 + 六城比價條 -->
+                    <tr v-if="expandedRefiningId === r.id" class="bg-albion-dark/90">
+                      <td colspan="8" class="p-4 font-sans space-y-3 border-t border-sky-500/30">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-bold text-sky-300 text-sm">📐 {{ r.name }} 精煉循環採購模擬器</span>
+                            <span class="text-[11px] text-gray-400">目標精煉件數:</span>
+                            <input type="number" min="1" :value="getRefiningSimQty(r)"
+                                   @input="setRefiningSimQty(r, $event.target.value)"
+                                   class="w-24 px-2 py-1 bg-albion-card border border-sky-500 rounded text-white font-mono font-bold text-right text-xs focus:outline-none">
+                            <div class="inline-flex rounded p-0.5 bg-albion-card border border-albion-border text-[11px]">
+                              <button @click="setRefiningSimQty(r, 100)" class="px-2 py-0.5 hover:bg-albion-hover rounded text-gray-300">100</button>
+                              <button @click="setRefiningSimQty(r, 500)" class="px-2 py-0.5 hover:bg-albion-hover rounded text-gray-300">500</button>
+                              <button @click="setRefiningSimQty(r, 1000)" class="px-2 py-0.5 hover:bg-albion-hover rounded text-gray-300">1,000</button>
+                              <button v-if="r.craftsPer10k > 0" @click="setRefiningSimQty(r, r.craftsPer10k)"
+                                      class="px-2 py-0.5 bg-purple-700 hover:bg-purple-600 rounded text-white font-bold">🔥 滿 10k 專注 ({{ r.craftsPer10k }})</button>
+                            </div>
+                          </div>
+                          <div class="flex items-center space-x-2">
+                            <button @click="copyRefiningPlan(r)" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                              📋 複製精煉採購單
+                            </button>
+                            <button @click="recordRefiningToLedger(r)" :disabled="!r.hasAllQuotes"
+                                    class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold transition">
+                              📔 寫入記帳本
+                            </button>
+                          </div>
+                        </div>
+
+                        <!-- 4 格精準採購與損益卡片 -->
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                          <div class="bg-albion-card border border-albion-border rounded-lg p-2.5">
+                            <div class="text-[10px] text-gray-400">需買原材 (含 {{ getRefiningBatchSimulation(r).rrrPct }}% 返還循環)</div>
+                            <div class="text-sm font-mono font-bold text-white mt-0.5">
+                              {{ formatNumber(getRefiningBatchSimulation(r).rawBuyQty) }} 顆 <span class="text-xs font-normal text-sky-300">T{{ r.tier }} {{ r.raw_name }}</span>
+                            </div>
+                            <div class="text-[10px] text-gray-400 font-mono mt-0.5">
+                              📍 {{ r.rawPick.cityShort }} · 預算 {{ formatNumber(getRefiningBatchSimulation(r).rawBudget) }} 銀 (返還省 {{ formatNumber(getRefiningBatchSimulation(r).rawReturned) }} 顆)
+                            </div>
+                          </div>
+
+                          <div class="bg-albion-card border border-albion-border rounded-lg p-2.5">
+                            <div class="text-[10px] text-gray-400">需買下階精煉材 (含返還循環)</div>
+                            <div class="text-sm font-mono font-bold text-white mt-0.5">
+                              {{ formatNumber(getRefiningBatchSimulation(r).prevBuyQty) }} 份 <span class="text-xs font-normal text-amber-300">T{{ r.prev_tier }} {{ r.refined_name }}</span>
+                            </div>
+                            <div class="text-[10px] text-gray-400 font-mono mt-0.5">
+                              📍 {{ r.prevPick.cityShort }} · 預算 {{ formatNumber(getRefiningBatchSimulation(r).prevBudget) }} 銀 (返還省 {{ formatNumber(getRefiningBatchSimulation(r).prevReturned) }} 份)
+                            </div>
+                          </div>
+
+                          <div class="bg-albion-card border border-albion-border rounded-lg p-2.5">
+                            <div class="text-[10px] text-gray-400">總投入本金 (原材+下階+工坊稅)</div>
+                            <div class="text-sm font-mono font-bold text-amber-300 mt-0.5">
+                              {{ formatNumber(getRefiningBatchSimulation(r).totalBudget) }} 銀
+                            </div>
+                            <div class="text-[10px] text-gray-400 font-mono mt-0.5">
+                              工坊稅 {{ formatNumber(getRefiningBatchSimulation(r).totalStationFee) }} ｜ 專注耗用 {{ formatNumber(getRefiningBatchSimulation(r).totalFocus) }} 點
+                            </div>
+                          </div>
+
+                          <div class="bg-albion-card border rounded-lg p-2.5"
+                               :class="getRefiningBatchSimulation(r).totalProfit >= 0 ? 'border-emerald-600/50 bg-emerald-950/20' : 'border-rose-600/50 bg-rose-950/20'">
+                            <div class="text-[10px] text-gray-400">預估總淨利 ({{ r.sellPick.cityShort }} 出貨 · 稅 {{ refiningTaxPct }}%)</div>
+                            <div class="text-base font-mono font-extrabold mt-0.5" :class="getProfitTextClass(getRefiningBatchSimulation(r).totalProfit)">
+                              {{ formatSignedNumber(getRefiningBatchSimulation(r).totalProfit) }} 銀
+                            </div>
+                            <div class="text-[10px] text-gray-400 font-mono mt-0.5">
+                              實收 {{ formatNumber(getRefiningBatchSimulation(r).totalRevenue) }} 銀 (共 {{ getRefiningBatchSimulation(r).qty }} 件)
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- 六城即時報價對照條 (原材 vs 成品) -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px]">
+                          <div class="bg-albion-panel border border-albion-border/70 rounded-lg p-2.5">
+                            <div class="text-gray-400 font-bold mb-1.5">⛏️ 六城原材最低賣價（T{{ r.tier }} {{ r.raw_name }}）</div>
+                            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center font-mono">
+                              <div v-for="c in MARKET_CITIES.slice(0, 6)" :key="'sim_raw_' + r.id + '_' + c.id"
+                                   class="p-1.5 rounded bg-albion-card border"
+                                   :class="r.rawPick.city === c.id ? 'border-emerald-500/70 text-emerald-300' : 'border-albion-border/50 text-gray-300'">
+                                <div class="text-[9px] text-gray-400 font-sans">{{ c.short }}</div>
+                                <div class="font-bold">{{ (r.raw_city_prices && r.raw_city_prices[c.id] && r.raw_city_prices[c.id].sell_min > 0) ? formatNumber(r.raw_city_prices[c.id].sell_min) : '-' }}</div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div class="bg-albion-panel border border-albion-border/70 rounded-lg p-2.5">
+                            <div class="text-gray-400 font-bold mb-1.5">📦 六城成品最低賣價（{{ r.name }}）</div>
+                            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center font-mono">
+                              <div v-for="c in MARKET_CITIES.slice(0, 6)" :key="'sim_out_' + r.id + '_' + c.id"
+                                   class="p-1.5 rounded bg-albion-card border"
+                                   :class="r.sellPick.city === c.id ? 'border-amber-500/70 text-amber-300' : 'border-albion-border/50 text-gray-300'">
+                                <div class="text-[9px] text-gray-400 font-sans">{{ c.short }}</div>
+                                <div class="font-bold">{{ (r.out_city_prices && r.out_city_prices[c.id] && r.out_city_prices[c.id].sell_min > 0) ? formatNumber(r.out_city_prices[c.id].sell_min) : '-' }}</div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
+                  <tr v-if="filteredRefiningList.length === 0">
+                    <td colspan="8" class="py-10 text-center text-gray-400 font-sans">
+                      查無符合條件的精煉路線（可取消勾選「僅看可賺」或點擊上方「🔄 刷新精煉」）
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -4203,6 +4702,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="/static/js/main.js?v=20261217a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261217a')"></script>
+  <script type="module" src="/static/js/main.js?v=20261220a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261220a')"></script>
 </body>
 </html>

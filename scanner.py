@@ -26,6 +26,8 @@ from pricing_engine import (
     calculate_depth_walk as _pe_calculate_depth_walk,
     recalculate_equipment_metrics as _pe_recalculate_equipment_metrics,
     build_equipment_entry as _pe_build_equipment_entry,
+    build_refining_entry as _pe_build_refining_entry,
+    REFINING_SIX_CITIES,
 )
 from items_database import (
     TIERS,
@@ -34,14 +36,17 @@ from items_database import (
     get_all_artifact_items,
     get_all_enchant_material_ids,
     get_all_equipment_items,
+    get_all_refining_recipes,
+    get_all_refining_resource_items,
     calculate_quality_chances,
     MATERIAL_REFINING_CITIES,
 )
 
-# 數據目錄與跨城材料/神器行情持久化檔案路徑
+# 數據目錄與跨城材料/神器/精煉行情持久化檔案路徑
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 MATERIALS_CACHE_FILE = os.path.join(DATA_DIR, "materials_cache.json")
 ARTIFACTS_CACHE_FILE = os.path.join(DATA_DIR, "artifacts_cache.json")
+REFINING_CACHE_FILE = os.path.join(DATA_DIR, "refining_cache.json")
 
 CITY_SHORT_ZH = {
     "Caerleon": "紅城",
@@ -91,15 +96,21 @@ class MarketScanner:
         self.materials_cache: List[Dict[str, Any]] = []
         self.artifacts_cache: List[Dict[str, Any]] = []
         self.enchant_mats_cache: List[Dict[str, Any]] = []
+        self.refining_resources_cache: List[Dict[str, Any]] = []
+        self.refining_cache: List[Dict[str, Any]] = []
+        self.refining_specs: Dict[str, Dict[str, int]] = {}
         self.equipment_cache: List[Dict[str, Any]] = []
         self.custom_rune_prices: Dict[str, Optional[int]] = {"T4": None, "T5": None, "T6": None, "T7": None, "T8": None}
         self.rune_prices_cache: Dict[str, Dict[str, Any]] = {}
         self.is_scanning: bool = False
         self.scan_progress: str = "就緒"
 
-        # 啟動時自動載入本地持久化儲存的跨城材料與神器行情 (免得下次開啟時忘記)
+        # 啟動時自動載入本地持久化儲存的跨城材料、神器與精煉行情
         self.load_materials_cache()
         self.load_artifacts_cache()
+        self.load_refining_cache()
+        if self.materials_cache or self.refining_resources_cache:
+            self.recalculate_refining()
 
     def _http_get(self, url: str, timeout: int = 12):
         """使用共用 Session 發起 GET 請求（含連線重用與 429/5xx 重試）"""
@@ -180,6 +191,191 @@ class MarketScanner:
                 json.dump(artifacts_list, f, ensure_ascii=False, indent=2)
         except Exception as e:
             print(f"[錯誤] 儲存神器行情快取失敗: {e}")
+
+    def load_refining_cache(self) -> List[Dict[str, Any]]:
+        """從本地 data/refining_cache.json 載入原始採集材、T3 精煉材與石磚快取"""
+        if not os.path.exists(REFINING_CACHE_FILE):
+            return []
+        try:
+            with open(REFINING_CACHE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list) and len(data) > 0:
+                    for item in data:
+                        c_prices = item.get("city_prices") or {}
+                        for _c, cinfo in c_prices.items():
+                            b, lvl, _h = parse_price_age(cinfo.get("updated_at", ""))
+                            cinfo["age_badge"] = b
+                            cinfo["age_level"] = lvl
+                    self.refining_resources_cache = data
+                    print(f"[持久化] 已從 {REFINING_CACHE_FILE} 載入 {len(data)} 款精煉原始資源快取")
+                    return data
+        except Exception as e:
+            print(f"[警告] 讀取精煉資源快取失敗: {e}")
+        return []
+
+    def save_refining_cache(self, resources_list: List[Dict[str, Any]]):
+        """將精煉原始資源跨城行情寫入 data/refining_cache.json"""
+        if not resources_list:
+            return
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(REFINING_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(resources_list, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[錯誤] 儲存精煉資源快取失敗: {e}")
+
+    def _compute_refining_resource_best(self, entry: Dict[str, Any]) -> None:
+        city_prices = entry.get("city_prices") or {}
+        best_p = 0
+        best_c = ""
+        for c_name in ROYAL_FIVE_CITIES:
+            p = int((city_prices.get(c_name) or {}).get("sell_min", 0) or 0)
+            if p > 0 and (best_p == 0 or p < best_p):
+                best_p = p
+                best_c = c_name
+        if best_p <= 0:
+            caer_p = int((city_prices.get("Caerleon") or {}).get("sell_min", 0) or 0)
+            if caer_p > 0:
+                best_p = caer_p
+                best_c = "Caerleon"
+        entry["best_price"] = best_p
+        entry["best_city"] = best_c
+        entry["best_city_zh"] = CITY_SHORT_ZH.get(best_c, best_c or "-")
+
+    def fetch_refining_resources(self) -> List[Dict[str, Any]]:
+        """抓取 95 款精煉原始資源、T3 基礎精煉材與石磚之六大主城報價（僅 1~2 趟 HTTP）"""
+        res_defs = get_all_refining_resource_items()
+        all_ids = [r["api_id"] for r in res_defs]
+        raw_map = self.client.fetch_refining_resources_raw(all_ids)
+        old_map = {r.get("api_id"): r for r in self.refining_resources_cache if r.get("api_id")}
+
+        out: List[Dict[str, Any]] = []
+        for rdef in res_defs:
+            iid = rdef["api_id"]
+            old_item = old_map.get(iid, {})
+            old_cities = old_item.get("city_prices") or {}
+            city_prices = {}
+            for c_name in REFINING_SIX_CITIES:
+                c_raw = raw_map.get((iid, c_name), {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+                c_old = old_cities.get(c_name, {})
+                s_min = int(c_raw.get("sell_min", 0) or 0)
+                b_max = int(c_raw.get("buy_max", 0) or 0)
+                up_at = c_raw.get("updated_at", "")
+                is_manual = False
+                old_s = int(c_old.get("sell_min", 0) or 0)
+                old_up = c_old.get("updated_at", "")
+                if old_s > 0 and (s_min <= 0 or _is_newer_ts(old_up, up_at)):
+                    s_min = old_s
+                    b_max = int(c_old.get("buy_max", 0) or 0)
+                    up_at = old_up
+                    is_manual = bool(c_old.get("is_manual", False))
+                c_badge, c_lvl, _h = parse_price_age(up_at)
+                city_prices[c_name] = {
+                    "sell_min": s_min,
+                    "buy_max": b_max,
+                    "updated_at": up_at,
+                    "age_badge": c_badge,
+                    "age_level": c_lvl,
+                    "is_manual": is_manual,
+                }
+            entry = {**rdef, "city_prices": city_prices}
+            self._compute_refining_resource_best(entry)
+            out.append(entry)
+
+        self.refining_resources_cache = out
+        self.save_refining_cache(out)
+        return out
+
+    def _build_refining_price_lookup(self) -> Dict[str, Dict[str, Dict[str, Any]]]:
+        """合併 materials_cache（80 款 T4~T8 精煉材）與 refining_resources_cache（95 款原材/T3/石磚）"""
+        lookup: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        for m in self.materials_cache or []:
+            iid = m.get("api_id")
+            if iid and isinstance(m.get("city_prices"), dict):
+                lookup[iid] = m["city_prices"]
+        for r in self.refining_resources_cache or []:
+            iid = r.get("api_id")
+            if iid and isinstance(r.get("city_prices"), dict):
+                lookup[iid] = r["city_prices"]
+        return lookup
+
+    def recalculate_refining(self) -> List[Dict[str, Any]]:
+        """依據目前最新價格表與精煉專精配置重算全部 85 條精煉路線"""
+        with self._cache_lock:
+            lookup = self._build_refining_price_lookup()
+            recipes = get_all_refining_recipes()
+            tax_rate = (self.tax + self.order_fee) if self.sell_mode == "order" else self.tax
+            built = [
+                _pe_build_refining_entry(
+                    recipe=r,
+                    price_lookup=lookup,
+                    refining_specs=self.refining_specs,
+                    tax_rate=tax_rate,
+                )
+                for r in recipes
+            ]
+            self.refining_cache = built
+            return built
+
+    def refresh_refining_only(self) -> Dict[str, Any]:
+        """獨立極速刷新精煉原材、T3 與石磚報價（~0.5 秒），並同步重算 85 條精煉套利表"""
+        t_start = time.time()
+        try:
+            resources = self.fetch_refining_resources()
+            if not self.materials_cache:
+                self.fetch_materials()
+            refining_list = self.recalculate_refining()
+            return {
+                "success": True,
+                "elapsed": round(time.time() - t_start, 2),
+                "refining": refining_list,
+                "refining_resources": resources,
+                "count": len(refining_list),
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def update_manual_refining_resource_price(self, api_id: str, city: str, price: int) -> Optional[Dict[str, Any]]:
+        """手動覆寫精煉原材 / T3 材 / 石磚在指定城市的直購報價 (price == 0 清除手動鎖定)"""
+        api_id = str(api_id or "").strip().upper()
+        city = str(city or "").strip()
+        price = int(price)
+        if city not in REFINING_SIX_CITIES:
+            raise ValueError(f"不支援的精煉城市名稱: {city}")
+        if price < 0:
+            raise ValueError("價格不可為負數")
+
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        updated_item = None
+        with self._cache_lock:
+            for item in self.refining_resources_cache:
+                if item.get("api_id") != api_id:
+                    continue
+                c_prices = item.setdefault("city_prices", {})
+                c_entry = c_prices.setdefault(city, {"sell_min": 0, "buy_max": 0, "updated_at": ""})
+                if price > 0:
+                    c_entry["sell_min"] = price
+                    c_entry["updated_at"] = now_iso
+                    c_entry["is_manual"] = True
+                    c_entry["age_badge"] = "⚡ 1小時內"
+                    c_entry["age_level"] = "fresh"
+                else:
+                    c_entry["sell_min"] = 0
+                    c_entry["updated_at"] = ""
+                    c_entry["is_manual"] = False
+                    c_entry["age_badge"] = "無記錄"
+                    c_entry["age_level"] = "unknown"
+                self._compute_refining_resource_best(item)
+                updated_item = item
+                break
+
+            if updated_item is None:
+                return None
+
+            self.save_refining_cache(self.refining_resources_cache)
+            self.recalculate_refining()
+
+        return updated_item
 
     def set_config(
         self,
@@ -627,6 +823,7 @@ class MarketScanner:
                         re_info["royal_flat_raw_cost"] = flat_res["royal_raw_cost"]
 
             self.recalculate_all_equipments()
+        self.recalculate_refining()
 
     def update_manual_artifact_price(self, api_id: str, city: str, price: int) -> Optional[Dict[str, Any]]:
         """手動覆寫單項神器元件於指定城市之直購價格 (price > 0 鎖定；price == 0 清除手動標記)"""
@@ -887,6 +1084,7 @@ class MarketScanner:
                 fut_mat = executor.submit(self.fetch_materials)
                 fut_art = executor.submit(self.fetch_artifacts)
                 fut_ench = executor.submit(self.fetch_enchant_materials)
+                fut_ref = executor.submit(self.fetch_refining_resources)
                 fut_prices = executor.submit(self.client.fetch_equipment_prices_combined, all_equipment_ids, True)
                 fut_hist = executor.submit(self.fetch_black_market_history, all_equipment_ids)
                 fut_journal = executor.submit(self.fetch_journal_prices)
@@ -895,6 +1093,7 @@ class MarketScanner:
                 mat_dict = fut_mat.result()
                 art_map = fut_art.result()
                 enchant_list = fut_ench.result()
+                refining_res_list = fut_ref.result()
                 bm_prices, royal_emv_prices = fut_prices.result()
                 bm_history = fut_hist.result()
                 journal_prices = fut_journal.result()
@@ -925,8 +1124,10 @@ class MarketScanner:
                 self.materials_cache = materials_list
                 self.artifacts_cache = artifacts_list
                 self.enchant_mats_cache = enchant_list
+                self.refining_resources_cache = refining_res_list
                 self.equipment_cache = processed_equipments
                 self.last_scan_time = now_done
+            refining_list = self.recalculate_refining()
             elapsed = now_done - t_start
             self.scan_progress = f"更新完成 (耗時 {elapsed:.2f} 秒，共 {len(processed_equipments)} 件裝備)"
 
@@ -938,6 +1139,8 @@ class MarketScanner:
                 "materials": materials_list,
                 "artifacts": artifacts_list,
                 "enchant_mats": enchant_list,
+                "refining": refining_list,
+                "refining_resources": refining_res_list,
                 "equipments": processed_equipments,
                 "rune_prices": rune_prices_map,
             }

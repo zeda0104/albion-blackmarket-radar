@@ -13,6 +13,9 @@ from items_database import (
     calculate_quality_chances,
     get_item_focus_cost,
     get_item_royal_city_info,
+    calculate_refining_rrr,
+    get_refining_focus_cost,
+    get_refining_station_fee,
 )
 
 # 紅城製造返還率與稅費常數
@@ -1229,4 +1232,155 @@ def build_equipment_entry(
         "royal_mats_breakdown": royal_mats_breakdown,
         "rune_enchant": rune_enchant_info,
         "rune_count": rune_enchant_info["rune_count"] if rune_enchant_info["applicable"] else (eq.get("rune_count") or (sum(recipe.values()) * 12)),
+    }
+
+
+REFINING_SIX_CITIES = [
+    "Fort Sterling",
+    "Martlock",
+    "Lymhurst",
+    "Thetford",
+    "Bridgewatch",
+    "Caerleon",
+]
+REFINING_ROYAL_FIVE = [
+    "Fort Sterling",
+    "Martlock",
+    "Lymhurst",
+    "Thetford",
+    "Bridgewatch",
+]
+
+
+def _pick_cheapest_city(city_map: Dict[str, Dict[str, Any]], cities: List[str]) -> tuple:
+    """從指定城市集合中找出最低正數賣價 (price, city, updated_at)"""
+    best_p = 0
+    best_c = ""
+    best_ts = ""
+    for c in cities:
+        info = city_map.get(c) or {}
+        p = int(info.get("sell_min", 0) or 0)
+        if p > 0 and (best_p == 0 or p < best_p):
+            best_p = p
+            best_c = c
+            best_ts = info.get("updated_at", "") or ""
+    return best_p, best_c, best_ts
+
+
+def _pick_highest_city(city_map: Dict[str, Dict[str, Any]], cities: List[str]) -> tuple:
+    """從指定城市集合中找出最高正數賣價 (price, city, updated_at)"""
+    best_p = 0
+    best_c = ""
+    best_ts = ""
+    for c in cities:
+        info = city_map.get(c) or {}
+        p = int(info.get("sell_min", 0) or 0)
+        if p > best_p:
+            best_p = p
+            best_c = c
+            best_ts = info.get("updated_at", "") or ""
+    return best_p, best_c, best_ts
+
+
+def build_refining_entry(
+    recipe: Dict[str, Any],
+    price_lookup: Dict[str, Dict[str, Dict[str, Any]]],
+    refining_specs: Optional[Dict[str, Dict[str, int]]] = None,
+    station_fee_rate: float = 400.0,
+    tax_rate: float = 0.065,
+    daily_bonus_pct: float = 0.0,
+) -> Dict[str, Any]:
+    """純量化計算單一精煉配方（共 85 款 T4~T8）的產地與跨城套利淨利、ROI、專注效率與滿專注日收益"""
+    fam = recipe["family"]
+    tier = recipe["tier"]
+    base_t = recipe["base_tier"]
+    bonus_city = recipe["bonus_city"]
+
+    raw_cities = price_lookup.get(recipe["raw_api_id"], {})
+    prev_cities = price_lookup.get(recipe["prev_api_id"], {})
+    out_cities = price_lookup.get(recipe["out_api_id"], {})
+
+    raw_bonus_p = int((raw_cities.get(bonus_city) or {}).get("sell_min", 0) or 0)
+    prev_bonus_p = int((prev_cities.get(bonus_city) or {}).get("sell_min", 0) or 0)
+    out_bonus_p = int((out_cities.get(bonus_city) or {}).get("sell_min", 0) or 0)
+    out_caer_p = int((out_cities.get("Caerleon") or {}).get("sell_min", 0) or 0)
+
+    raw_best_p, raw_best_city, raw_best_ts = _pick_cheapest_city(raw_cities, REFINING_ROYAL_FIVE)
+    prev_best_p, prev_best_city, prev_best_ts = _pick_cheapest_city(prev_cities, REFINING_ROYAL_FIVE)
+    out_high_p, out_high_city, out_high_ts = _pick_highest_city(out_cities, REFINING_SIX_CITIES)
+
+    # 預設精煉基準：加成城直買原料 + 加成城就地掛賣（缺價時自動退回皇家最低價供參考）
+    eff_raw_p = raw_bonus_p if raw_bonus_p > 0 else raw_best_p
+    eff_prev_p = prev_bonus_p if prev_bonus_p > 0 else prev_best_p
+    eff_out_p = out_bonus_p if out_bonus_p > 0 else out_high_p
+
+    raw_input_cost = (recipe["raw_qty"] * eff_raw_p + recipe["prev_qty"] * eff_prev_p) if (eff_raw_p > 0 and eff_prev_p > 0) else 0
+    rrr_nf = calculate_refining_rrr(is_focus=False, is_bonus_city=True, daily_bonus_pct=daily_bonus_pct)
+    rrr_f = calculate_refining_rrr(is_focus=True, is_bonus_city=True, daily_bonus_pct=daily_bonus_pct)
+    station_fee = get_refining_station_fee(tier, fee_per_100=station_fee_rate)
+
+    fam_spec_map = (refining_specs or {}).get(fam, {})
+    own_spec = int(fam_spec_map.get(base_t, fam_spec_map.get(str(base_t), 100)))
+    focus_cost = get_refining_focus_cost(tier, own_spec=own_spec, family_specs=fam_spec_map or None)
+
+    unit_cost_nf = (int(round(raw_input_cost * (1.0 - rrr_nf))) + station_fee) if raw_input_cost > 0 else 0
+    unit_cost_f = (int(round(raw_input_cost * (1.0 - rrr_f))) + station_fee) if raw_input_cost > 0 else 0
+
+    fee_factor = 1.0 - max(0.0, float(tax_rate or 0.0))
+    net_rev = int(round(eff_out_p * fee_factor)) if eff_out_p > 0 else 0
+
+    profit_nf = (net_rev - unit_cost_nf) if (net_rev > 0 and unit_cost_nf > 0) else 0
+    profit_f = (net_rev - unit_cost_f) if (net_rev > 0 and unit_cost_f > 0) else 0
+    roi_nf = round((profit_nf / unit_cost_nf) * 100.0, 1) if (unit_cost_nf > 0 and net_rev > 0) else 0.0
+    roi_f = round((profit_f / unit_cost_f) * 100.0, 1) if (unit_cost_f > 0 and net_rev > 0) else 0.0
+
+    # 實際每點專注淨收益：若無專注已賺錢則計邊際省料；若靠專注才賺則計實際淨利；下專注仍虧損則歸 0
+    net_focus_gain = (profit_f - profit_nf) if profit_nf > 0 else profit_f
+    silver_per_focus = round(net_focus_gain / focus_cost, 1) if (focus_cost > 0 and profit_f > 0 and net_focus_gain > 0) else 0.0
+    crafts_per_10k = int(10000 // focus_cost) if focus_cost > 0 else 0
+    daily_10k_focus_profit = profit_f * crafts_per_10k if (profit_f > 0 and crafts_per_10k > 0) else 0
+
+    # 報價最舊時效追蹤
+    ts_candidates = [
+        (raw_cities.get(bonus_city) or {}).get("updated_at") or raw_best_ts,
+        (prev_cities.get(bonus_city) or {}).get("updated_at") or prev_best_ts,
+        (out_cities.get(bonus_city) or {}).get("updated_at") or out_high_ts,
+    ]
+    valid_ts = [t for t in ts_candidates if t and not str(t).startswith("0001")]
+    oldest_ts = min(valid_ts) if valid_ts else ""
+    age_badge, age_level, age_hours = parse_price_age(oldest_ts)
+
+    return {
+        **recipe,
+        "raw_city_prices": raw_cities,
+        "prev_city_prices": prev_cities,
+        "out_city_prices": out_cities,
+        "raw_bonus_price": raw_bonus_p,
+        "raw_best_royal_price": raw_best_p,
+        "raw_best_royal_city": raw_best_city,
+        "prev_bonus_price": prev_bonus_p,
+        "prev_best_royal_price": prev_best_p,
+        "prev_best_royal_city": prev_best_city,
+        "out_bonus_price": out_bonus_p,
+        "out_best_royal_price": out_high_p,
+        "out_best_royal_city": out_high_city,
+        "out_caerleon_price": out_caer_p,
+        "raw_input_cost": raw_input_cost,
+        "rrr_no_focus": rrr_nf,
+        "rrr_focus": rrr_f,
+        "station_fee": station_fee,
+        "focus_cost": focus_cost,
+        "unit_cost_nf": unit_cost_nf,
+        "unit_cost_f": unit_cost_f,
+        "profit_nf": profit_nf,
+        "profit_f": profit_f,
+        "roi_nf": roi_nf,
+        "roi_f": roi_f,
+        "silver_per_focus": silver_per_focus,
+        "crafts_per_10k": crafts_per_10k,
+        "daily_10k_focus_profit": daily_10k_focus_profit,
+        "is_missing_quote": not (eff_raw_p > 0 and eff_prev_p > 0 and eff_out_p > 0),
+        "price_age_badge": age_badge,
+        "price_age_level": age_level,
+        "price_age_hours": round(age_hours, 1),
     }

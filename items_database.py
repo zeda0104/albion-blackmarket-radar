@@ -859,4 +859,266 @@ def get_item_royal_city_info(subcat: str, item_id: str = "") -> dict:
     return CITY_CRAFTING_BONUSES["Caerleon"]
 
 
+# ================== ⚒️ 六大城資源精煉資料庫與官方公式 ==================
+
+REFINING_RESOURCE_FAMILIES = {
+    "PLANKS": {
+        "refined_type": "PLANKS",
+        "refined_name": "木板",
+        "raw_type": "WOOD",
+        "raw_name": "原木",
+        "icon": "🪵",
+        "bonus_city": "Fort Sterling",
+        "bonus_city_zh": "白城 (Fort Sterling)",
+        "bonus_city_short": "白城",
+        "raw_origin_city": "Lymhurst",
+        "raw_origin_short": "綠城",
+        "enchantable": True,
+    },
+    "LEATHER": {
+        "refined_type": "LEATHER",
+        "refined_name": "皮革",
+        "raw_type": "HIDE",
+        "raw_name": "生皮",
+        "icon": "🥋",
+        "bonus_city": "Martlock",
+        "bonus_city_zh": "藍城 (Martlock)",
+        "bonus_city_short": "藍城",
+        "raw_origin_city": "Bridgewatch",
+        "raw_origin_short": "黃城",
+        "enchantable": True,
+    },
+    "CLOTH": {
+        "refined_type": "CLOTH",
+        "refined_name": "布料",
+        "raw_type": "FIBER",
+        "raw_name": "纖維",
+        "icon": "🧵",
+        "bonus_city": "Lymhurst",
+        "bonus_city_zh": "綠城 (Lymhurst)",
+        "bonus_city_short": "綠城",
+        "raw_origin_city": "Thetford",
+        "raw_origin_short": "紫城",
+        "enchantable": True,
+    },
+    "METALBAR": {
+        "refined_type": "METALBAR",
+        "refined_name": "金屬條",
+        "raw_type": "ORE",
+        "raw_name": "礦石",
+        "icon": "⛓️",
+        "bonus_city": "Thetford",
+        "bonus_city_zh": "紫城 (Thetford)",
+        "bonus_city_short": "紫城",
+        "raw_origin_city": "Fort Sterling",
+        "raw_origin_short": "白城",
+        "enchantable": True,
+    },
+    "STONEBLOCK": {
+        "refined_type": "STONEBLOCK",
+        "refined_name": "石磚",
+        "raw_type": "ROCK",
+        "raw_name": "原石",
+        "icon": "🪨",
+        "bonus_city": "Bridgewatch",
+        "bonus_city_zh": "黃城 (Bridgewatch)",
+        "bonus_city_short": "黃城",
+        "raw_origin_city": "Martlock",
+        "raw_origin_short": "藍城",
+        "enchantable": False,
+    },
+}
+
+# 官方精煉配方耗材比例 (每 1 件成品需 raw_qty 顆同階原材 + 1 件下階精煉材)
+REFINING_RAW_QTY_BY_TIER = {4: 2, 5: 3, 6: 4, 7: 5, 8: 5}
+
+# 官方精煉基礎專注點 (ao-bin-dumps @craftingfocus，依等效階級 Tier + Enchant)
+REFINING_BASE_FOCUS = {
+    4: 54,
+    5: 94,
+    6: 164,
+    7: 287,
+    8: 503,
+    9: 880,
+    10: 1539,
+    11: 2694,
+    12: 4714,
+}
+
+
+def get_raw_resource_api_id(raw_type: str, tier: str) -> str:
+    """依階級 (如 '6.2') 生成原材 API ID (如 'T6_ORE_LEVEL2@2', 'T5_ROCK')"""
+    parts = str(tier).split(".")
+    base_tier = parts[0]
+    enchant = parts[1] if len(parts) > 1 else "0"
+    suffix = f"_LEVEL{enchant}@{enchant}" if enchant not in ("0", "") else ""
+    return f"T{base_tier}_{raw_type}{suffix}"
+
+
+def calculate_refining_rrr(
+    is_focus: bool = False,
+    is_bonus_city: bool = True,
+    daily_bonus_pct: float = 0.0,
+) -> float:
+    """
+    阿爾比恩官方精煉資源返還率公式：RRR = ProductionBonus / (1 + ProductionBonus)
+    - 皇家加成精煉城：城鎮基礎 18% + 本地加成 40% = 58% -> 0.58 / 1.58 = 36.71%
+    - 加成城 + 專注：58% + 59% = 117% -> 1.17 / 2.17 = 53.92%
+    - 非加成皇家城：18% (15.25%) / +專注 77% (43.50%)
+    - 每日精煉活動 (+10% / +20%) 直接疊加至 ProductionBonus
+    """
+    base_bonus = 0.58 if is_bonus_city else 0.18
+    focus_bonus = 0.59 if is_focus else 0.0
+    daily_bonus = max(0.0, float(daily_bonus_pct or 0.0)) / 100.0
+    total_bonus = base_bonus + focus_bonus + daily_bonus
+    return round(total_bonus / (1.0 + total_bonus), 4)
+
+
+def get_refining_focus_cost(
+    tier: str,
+    own_spec: int = 100,
+    family_specs: Optional[dict] = None,
+) -> int:
+    """
+    阿爾比恩官方精煉專注點公式：
+    FCE = own_spec * 250 + sum(T4..T8 specs in family) * 30
+    (500/500 全滿為 25,000 + 15,000 = 40,000 FCE，專注消耗降為基礎值的 1/16)
+    """
+    parts = str(tier).split(".")
+    t = int(parts[0])
+    e = int(parts[1]) if len(parts) > 1 else 0
+    equiv_tier = t + e
+    base_focus = REFINING_BASE_FOCUS.get(equiv_tier, 54)
+
+    o_spec = max(0, min(100, int(own_spec if own_spec is not None else 100)))
+    if isinstance(family_specs, dict) and family_specs:
+        total_family_spec = 0
+        for st in (4, 5, 6, 7, 8):
+            val = family_specs.get(st, family_specs.get(str(st), o_spec))
+            total_family_spec += max(0, min(100, int(val if val is not None else o_spec)))
+    else:
+        total_family_spec = o_spec * 5
+
+    fce = (o_spec * 250) + (total_family_spec * 30)
+    cost = int(round(base_focus * (0.5 ** (fce / 10000.0))))
+    return max(1, cost)
+
+
+def get_refining_station_fee(tier: str, fee_per_100: float = 400.0) -> int:
+    """官方精煉工坊店稅公式：round(ItemValue * 0.1125 * (fee_per_100 / 100))，成品 ItemValue = 2^(T+E)"""
+    if not fee_per_100 or fee_per_100 <= 0:
+        return 0
+    parts = str(tier).split(".")
+    t = int(parts[0])
+    e = int(parts[1]) if len(parts) > 1 else 0
+    item_value = 2 ** (t + e)
+    return int(round(item_value * 0.1125 * (float(fee_per_100) / 100.0)))
+
+
+def get_all_refining_recipes() -> list:
+    """回傳全部 85 條 T4~T8 精煉配方（4 種可附魔資源 × 20 階 + 石磚 × 5 階）"""
+    recipes = []
+    for fam_key, fam in REFINING_RESOURCE_FAMILIES.items():
+        tiers_for_fam = TIERS if fam["enchantable"] else ["4.0", "5.0", "6.0", "7.0", "8.0"]
+        for tier in tiers_for_fam:
+            base_t = int(tier.split(".")[0])
+            enchant = int(tier.split(".")[1])
+            raw_qty = REFINING_RAW_QTY_BY_TIER[base_t]
+            raw_api_id = get_raw_resource_api_id(fam["raw_type"], tier)
+            # T4.x 一律吃 T3.0（無附魔）；T5.x~T8.x 吃同附魔等級之下一階精煉材
+            prev_tier = "3.0" if base_t == 4 else f"{base_t - 1}.{enchant}"
+            prev_api_id = get_material_api_id(fam_key, prev_tier)
+            out_api_id = get_material_api_id(fam_key, tier)
+            recipes.append({
+                "id": out_api_id,
+                "family": fam_key,
+                "refined_name": fam["refined_name"],
+                "raw_type": fam["raw_type"],
+                "raw_name": fam["raw_name"],
+                "icon": fam["icon"],
+                "tier": tier,
+                "base_tier": base_t,
+                "enchant": enchant,
+                "name": f"T{tier} {fam['refined_name']}",
+                "raw_api_id": raw_api_id,
+                "raw_qty": raw_qty,
+                "prev_api_id": prev_api_id,
+                "prev_tier": prev_tier,
+                "prev_qty": 1,
+                "out_api_id": out_api_id,
+                "bonus_city": fam["bonus_city"],
+                "bonus_city_zh": fam["bonus_city_zh"],
+                "bonus_city_short": fam["bonus_city_short"],
+                "raw_origin_city": fam["raw_origin_city"],
+                "raw_origin_short": fam["raw_origin_short"],
+                "base_focus": REFINING_BASE_FOCUS.get(base_t + enchant, 54),
+                "recipe_str": f"{raw_qty} T{tier} {fam['raw_name']} + 1 T{prev_tier} {fam['refined_name']}",
+            })
+    return recipes
+
+
+def get_all_refining_resource_items() -> list:
+    """回傳精煉模組需額外抓取的 95 項資源（85 種原始採集材 + 5 種 T3 基礎精煉材 + 5 種 T4~T8 石磚）"""
+    items = []
+    seen = set()
+    for fam_key, fam in REFINING_RESOURCE_FAMILIES.items():
+        # 1. T3 基礎精煉材
+        t3_id = f"T3_{fam_key}"
+        if t3_id not in seen:
+            seen.add(t3_id)
+            items.append({
+                "api_id": t3_id,
+                "resource_type": fam_key,
+                "name": f"T3.0 {fam['refined_name']}",
+                "short_name": fam["refined_name"],
+                "family": fam_key,
+                "kind": "t3_refined",
+                "tier": "3.0",
+                "base_tier": 3,
+                "icon": fam["icon"],
+                "origin_city": fam["bonus_city"],
+                "origin_short": fam["bonus_city_short"],
+            })
+        # 2. T4~T8 原材
+        tiers_for_fam = TIERS if fam["enchantable"] else ["4.0", "5.0", "6.0", "7.0", "8.0"]
+        for tier in tiers_for_fam:
+            raw_id = get_raw_resource_api_id(fam["raw_type"], tier)
+            if raw_id not in seen:
+                seen.add(raw_id)
+                items.append({
+                    "api_id": raw_id,
+                    "resource_type": fam["raw_type"],
+                    "name": f"T{tier} {fam['raw_name']}",
+                    "short_name": fam["raw_name"],
+                    "family": fam_key,
+                    "kind": "raw",
+                    "tier": tier,
+                    "base_tier": int(tier.split(".")[0]),
+                    "icon": fam["icon"],
+                    "origin_city": fam["raw_origin_city"],
+                    "origin_short": fam["raw_origin_short"],
+                })
+        # 3. T4~T8 石磚成品（其餘 4 類成品已在 materials_cache 中）
+        if fam_key == "STONEBLOCK":
+            for t in (4, 5, 6, 7, 8):
+                sb_id = f"T{t}_STONEBLOCK"
+                if sb_id not in seen:
+                    seen.add(sb_id)
+                    items.append({
+                        "api_id": sb_id,
+                        "resource_type": "STONEBLOCK",
+                        "name": f"T{t}.0 石磚",
+                        "short_name": "石磚",
+                        "family": "STONEBLOCK",
+                        "kind": "refined",
+                        "tier": f"{t}.0",
+                        "base_tier": t,
+                        "icon": fam["icon"],
+                        "origin_city": fam["bonus_city"],
+                        "origin_short": fam["bonus_city_short"],
+                    })
+    return items
+
+
+
 

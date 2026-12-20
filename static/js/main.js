@@ -23,14 +23,15 @@ import {
   getTierBadgeClass,
   getArtifactTierBadgeClass,
   getArtifactTierShortLabel,
-} from './utils.js?v=20261217a';
-import { createCoreState } from './state.js?v=20261217a';
-import { useLedger } from './ledger.js?v=20261217a';
-import { useSpecs } from './specs.js?v=20261217a';
-import { useRadar } from './radar.js?v=20261217a';
-import { useRoyal } from './royal.js?v=20261217a';
-import { useBatch } from './batch.js?v=20261217a';
-import { useMammoth } from './mammoth.js?v=20261217a';
+} from './utils.js?v=20261220a';
+import { createCoreState } from './state.js?v=20261220a';
+import { useLedger } from './ledger.js?v=20261220a';
+import { useSpecs } from './specs.js?v=20261220a';
+import { useRadar } from './radar.js?v=20261220a';
+import { useRoyal } from './royal.js?v=20261220a';
+import { useBatch } from './batch.js?v=20261220a';
+import { useMammoth } from './mammoth.js?v=20261220a';
+import { useRefining } from './refining.js?v=20261220a';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 
@@ -48,6 +49,7 @@ const appInstance = createApp({
     const royal = useRoyal(state, radar, specs);
     const batch = useBatch(state, specs, radar, ledger, royal);
     const mammoth = useMammoth(state);
+    const refining = useRefining(state, specs, ledger);
 
     const handleGlobalKeydown = (e) => {
       if (e.key === 'Escape') {
@@ -62,6 +64,9 @@ const appInstance = createApp({
       window.addEventListener('keydown', handleGlobalKeydown);
       await specs.loadSpecsData();
       await radar.loadRadarData();
+      if (!state.refiningItems.value.length) {
+        await refining.loadRefiningData();
+      }
       await ledger.loadLedgerData();
       state.settingsForm.value.server = state.serverKey.value;
       if (state.batchList.value.length > 0 && state.batchSourceMode.value === 'buy') {
@@ -107,6 +112,7 @@ const appInstance = createApp({
       ...royal,
       ...batch,
       ...mammoth,
+      ...refining,
     };
   },
 });

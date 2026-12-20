@@ -20,13 +20,14 @@
   - `data/specs.json`：使用者自定義專精等級與手續費配置（自動持久化保存）。
   - `ledger_manager.py`、`data/ledger.db`（SQLite 主儲存，首次自動自 `data/記帳.xlsx` 一次性遷移）：歷史交易與記帳本紀錄，並支援 `/api/export-excel` 按需匯出 `記帳.xlsx`。
 - **前端交互介面 (Frontend UI)**：
-  - `static/index.html`（純 HTML 模板，鎖定 Vue `3.5.47`，左側可收合側邊欄導覽架構）+ `static/css/app.css` + 原生 ES Modules（`static/js/api.js`, `utils.js`, `state.js`, `specs.js`, `ledger.js`, `radar.js`, `royal.js`, `batch.js`, `mammoth.js`, `main.js`），整合：
+  - `static/index.html`（純 HTML 模板，鎖定 Vue `3.5.47`，左側可收合側邊欄導覽架構）+ `static/css/app.css` + 原生 ES Modules（`static/js/api.js`, `utils.js`, `state.js`, `specs.js`, `ledger.js`, `radar.js`, `royal.js`, `batch.js`, `mammoth.js`, `refining.js`, `main.js`），整合：
     1. 紅城黑市製造雷達 (Black Market Radar，支援無神器/三階神器篩選)
     2. 皇家城市製造分頁 (Royal Crafting，支援「黑市出貨」與「預估市價幾幾折賣出 (EMV 批發)」雙銷售渠道與手動鎖定 EMV)
-    3. 全城查價網 (Multi-City Price Checker：80 款精煉原料 + 420 款神器元件 7 城比價矩陣 + 15 款附魔石，支援搜尋、手動鎖價與盤口深度)
-    4. 分城批量採購單 (Batch Purchasing Splitter，含神器 0% 返還精算)
-    5. 猛獁之路任務樹 (Mammoth Road - 360M 進度試算)、記帳本與專精星盤
-    6. 側邊欄預留「藥水煉金」與「資源精煉」模組擴充入口
+    3. 六大城資源精煉套利 (Refining Arbitrage：木板/皮革/布料/金屬條/石磚共 85 條 T4~T8 路線、精煉專精 FCE 500/500、產地 36.7%/53.9% RRR + 每日精煉活動加成、循環批量模擬與一鍵記帳)
+    4. 全城查價網 (Multi-City Price Checker：80 款精煉原料 + 95 款採集原材/T3/石磚 + 420 款神器元件 7 城比價矩陣 + 15 款附魔石，支援搜尋、手動鎖價與盤口深度)
+    5. 分城批量採購單 (Batch Purchasing Splitter，含神器 0% 返還精算)
+    6. 猛獁之路任務樹 (Mammoth Road - 360M 進度試算)、記帳本與專精星盤
+    7. 側邊欄預留「藥水煉金」模組擴充入口
 
 ---
 

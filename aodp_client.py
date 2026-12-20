@@ -570,6 +570,44 @@ class AODPClient:
             print(f"[警告] 抓取附魔材料跨城行情失敗: {e}")
         return raw_map
 
+    def fetch_refining_resources_raw(
+        self, api_ids: List[str]
+    ) -> Dict[Tuple[str, str], Dict[str, Any]]:
+        """批次抓取精煉原材、T3 精煉材與石磚之六大主城即時報價（95 項僅需 1~2 趟 HTTP）"""
+        if not api_ids:
+            return {}
+        cities = ["Caerleon", "Fort Sterling", "Lymhurst", "Bridgewatch", "Martlock", "Thetford"]
+        locations_str = ",".join(quote(c) for c in cities)
+        chunks = _chunk_ids_by_url_len(api_ids, max_chars=3000)
+        raw_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+        def fetch_chunk(ch):
+            url = f"{self.base_url}/prices/{','.join(ch)}?locations={locations_str}&qualities=1"
+            try:
+                resp = self.http_get(url, timeout=15)
+                if resp.status_code == 200:
+                    return resp.json()
+            except Exception as e:
+                print(f"[警告] 抓取精煉原始資源行情失敗: {e}")
+            return []
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=_cloud_max_workers(3)) as executor:
+            for entries in executor.map(fetch_chunk, chunks):
+                for item in entries or []:
+                    iid = item.get("item_id")
+                    city = item.get("city", "")
+                    if not iid or not city:
+                        continue
+                    s_min = int(item.get("sell_price_min", 0) or 0)
+                    b_max = int(item.get("buy_price_max", 0) or 0)
+                    up_at = item.get("sell_price_min_date") or item.get("buy_price_max_date") or ""
+                    raw_map[(iid, city)] = {
+                        "sell_min": s_min if s_min > 0 else 0,
+                        "buy_max": b_max if b_max > 0 else 0,
+                        "updated_at": up_at,
+                    }
+        return raw_map
+
     def fetch_royal_emv_prices(self, item_ids: List[str]) -> Dict[str, Dict[str, Any]]:
         """抓取皇家五城與紅城裝備最低賣價 (Q1/Q2)，以抗極端值中位數推估遊戲內預估市價 (EMV)"""
         results: Dict[str, Dict[str, Any]] = {}

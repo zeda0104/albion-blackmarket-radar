@@ -1,6 +1,6 @@
 // 專精配置、多重擲骰品質機率、專注效率 FCE 與系統備份還原
-import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261217a';
-import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261217a';
+import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261220a';
+import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261220a';
 
 export function useSpecs(state, ledger, hooks = {}) {
   const { computed, watch } = window.Vue;
@@ -10,6 +10,7 @@ export function useSpecs(state, ledger, hooks = {}) {
     foodType,
     itemSpecs,
     masterySpecs,
+    refiningSpecs,
     userBaseCapital,
     mammothTarget,
     customRunePrices,
@@ -45,6 +46,7 @@ export function useSpecs(state, ledger, hooks = {}) {
           food_type: 'kraken',
           item_specs: itemSpecs.value,
           mastery_specs: masterySpecs.value,
+          refining_specs: refiningSpecs.value,
           user_base_capital: userBaseCapital.value,
           mammoth_target: mammothTarget.value,
           rune_custom_prices: customRunePrices.value,
@@ -109,6 +111,10 @@ export function useSpecs(state, ledger, hooks = {}) {
             if (data.mastery_specs && typeof data.mastery_specs === 'object') {
               masterySpecs.value = { ...localMasterySpecs, ...data.mastery_specs };
               localStorage.setItem('albion_mastery_specs', JSON.stringify(masterySpecs.value));
+            }
+            if (data.refining_specs && typeof data.refining_specs === 'object' && Object.keys(data.refining_specs).length > 0) {
+              refiningSpecs.value = { ...refiningSpecs.value, ...data.refining_specs };
+              localStorage.setItem('albion_refining_specs', JSON.stringify(refiningSpecs.value));
             }
             if (data.user_base_capital !== undefined && data.user_base_capital !== null) {
               userBaseCapital.value = data.user_base_capital;

@@ -1,5 +1,5 @@
 // 全域響應式狀態初始化與 localStorage 持久化同步
-import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261217a';
+import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261220a';
 
 const defaultDailyQuests = [
   { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
@@ -204,6 +204,37 @@ export function createCoreState() {
   const editingEmvId = ref(null);
   const editingEmvPrice = ref(null);
 
+  // ⚒️ 資源精煉模組狀態
+  const refiningItems = ref([]);
+  const refiningResources = ref([]);
+  const isRefreshingRefining = ref(false);
+  const refiningRefreshMsg = ref('');
+  const refiningFamily = ref('all');
+  const refiningMajorTiers = ref([]);
+  const refiningEnchants = ref([]);
+  const refiningSearch = ref('');
+  const refiningUseFocus = ref(localStorage.getItem('albion_refining_use_focus') !== 'false');
+  const refiningBuyMode = ref(localStorage.getItem('albion_refining_buy_mode') || 'bonus_city'); // 'bonus_city' | 'cheapest_royal'
+  const refiningSellTarget = ref(localStorage.getItem('albion_refining_sell_target') || 'bonus_city'); // 'bonus_city' | 'best_city' | 'Caerleon' | ...
+  const refiningDailyBonus = ref(parseFloat(localStorage.getItem('albion_refining_daily_bonus') || '0'));
+  const refiningTaxPct = ref(parseFloat(localStorage.getItem('albion_refining_tax_pct') || '6.5'));
+  const refiningStationFee = ref(parseFloat(localStorage.getItem('albion_refining_station_fee') || '400'));
+  const refiningSortBy = ref(localStorage.getItem('albion_refining_sort_by') || 'silver_per_focus_desc');
+  const refiningOnlyProfitable = ref(localStorage.getItem('albion_refining_only_profitable') !== 'false');
+  const refiningSpecs = ref(safeParseLocalStorage('albion_refining_specs', {
+    PLANKS: { 4: 100, 5: 100, 6: 100, 7: 100, 8: 100 },
+    LEATHER: { 4: 100, 5: 100, 6: 100, 7: 100, 8: 100 },
+    CLOTH: { 4: 100, 5: 100, 6: 100, 7: 100, 8: 100 },
+    METALBAR: { 4: 100, 5: 100, 6: 100, 7: 100, 8: 100 },
+    STONEBLOCK: { 4: 100, 5: 100, 6: 100, 7: 100, 8: 100 },
+  }));
+  const showRefiningSpecsPanel = ref(false);
+  const expandedRefiningId = ref(null);
+  const refiningSimQtyMap = ref({});
+  const editingRefResKey = ref(null);
+  const editingRefResPrice = ref(null);
+  const isSavingManualRefRes = ref(false);
+
   const copyTextWithFeedback = (text, label = '已複製') => {
     if (!text && text !== 0) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -254,6 +285,14 @@ export function createCoreState() {
   watch(royalEmvDiscountPct, (val) => localStorage.setItem('albion_royal_emv_discount_pct', String(val || 80)));
   watch(royalEmvTaxPct, (val) => localStorage.setItem('albion_royal_emv_tax_pct', String(val ?? 0)));
   watch(customEmvPrices, (val) => localStorage.setItem('albion_custom_emv_prices', JSON.stringify(val || {})), { deep: true });
+  watch(refiningUseFocus, (val) => localStorage.setItem('albion_refining_use_focus', val ? 'true' : 'false'));
+  watch(refiningBuyMode, (val) => localStorage.setItem('albion_refining_buy_mode', val));
+  watch(refiningSellTarget, (val) => localStorage.setItem('albion_refining_sell_target', val));
+  watch(refiningDailyBonus, (val) => localStorage.setItem('albion_refining_daily_bonus', String(val || 0)));
+  watch(refiningTaxPct, (val) => localStorage.setItem('albion_refining_tax_pct', String(val ?? 6.5)));
+  watch(refiningStationFee, (val) => localStorage.setItem('albion_refining_station_fee', String(val ?? 400)));
+  watch(refiningSortBy, (val) => localStorage.setItem('albion_refining_sort_by', val));
+  watch(refiningOnlyProfitable, (val) => localStorage.setItem('albion_refining_only_profitable', val ? 'true' : 'false'));
   watch([priceCheckerTab, priceCheckerSearch, priceCheckerTier, priceCheckerArtTier, priceCheckerWorkshop], () => {
     priceCheckerPage.value = 1;
   });
@@ -406,6 +445,29 @@ export function createCoreState() {
     customEmvPrices,
     editingEmvId,
     editingEmvPrice,
+    refiningItems,
+    refiningResources,
+    isRefreshingRefining,
+    refiningRefreshMsg,
+    refiningFamily,
+    refiningMajorTiers,
+    refiningEnchants,
+    refiningSearch,
+    refiningUseFocus,
+    refiningBuyMode,
+    refiningSellTarget,
+    refiningDailyBonus,
+    refiningTaxPct,
+    refiningStationFee,
+    refiningSortBy,
+    refiningOnlyProfitable,
+    refiningSpecs,
+    showRefiningSpecsPanel,
+    expandedRefiningId,
+    refiningSimQtyMap,
+    editingRefResKey,
+    editingRefResPrice,
+    isSavingManualRefRes,
     copyTextWithFeedback,
   };
 }
