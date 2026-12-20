@@ -29,7 +29,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=20261221a">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261221b">
 </head>
 <body class="min-h-screen">
   <!-- 啟動載入與舊快取防黑屏診斷畫面 -->
@@ -4164,6 +4164,7 @@
                 <select v-model="refiningSellTarget" class="px-2 py-1 bg-albion-card border border-albion-border rounded text-gray-200 focus:outline-none focus:border-sky-500">
                   <option value="bonus_city">🏙️ 加成城就地掛賣</option>
                   <option value="best_city">📈 皇家城市最高價</option>
+                  <option value="emv_trade">🤝 預估價值 -{{ refiningEmvDiscountOffPct }}% 出 (玩家交易・暫訂)</option>
                   <option value="Caerleon">👑 紅城 (Caerleon)</option>
                   <option value="Fort Sterling">🏰 白城 (Fort Sterling)</option>
                   <option value="Martlock">🛡️ 藍城 (Martlock)</option>
@@ -4183,11 +4184,12 @@
                 </div>
               </div>
 
-              <div class="flex items-center space-x-1">
+              <div class="flex items-center space-x-1" :class="refiningSellTarget === 'emv_trade' ? 'opacity-45' : ''">
                 <span class="text-gray-400">稅率:</span>
                 <input type="number" min="0" max="20" step="0.5" v-model.number="refiningTaxPct"
                        class="w-14 px-1.5 py-0.5 bg-albion-card border border-albion-border rounded text-right text-amber-300 font-mono">
                 <span class="text-gray-400">%</span>
+                <span v-if="refiningSellTarget === 'emv_trade'" class="text-[10px] text-emerald-300 font-bold">(玩家直交免稅)</span>
               </div>
 
               <div class="flex items-center space-x-1">
@@ -4209,6 +4211,31 @@
                   <option value="roi_desc">📊 投報率 ROI%</option>
                   <option value="profit_nf_desc">⚙️ 無專注淨利</option>
                 </select>
+              </div>
+            </div>
+
+            <!-- 玩家交易預估價值折讓設定條（暫訂） -->
+            <div v-if="refiningSellTarget === 'emv_trade'"
+                 class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-700/40 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-emerald-300 font-bold">🤝 玩家交易折讓 (暫訂)：預估價值 -</span>
+                <div class="inline-flex rounded p-0.5 bg-albion-dark border border-albion-border">
+                  <button v-for="d in [3, 5, 8, 10, 15]" :key="'rf_emv_off_' + d"
+                          @click="refiningEmvDiscountOffPct = d"
+                          :class="Number(refiningEmvDiscountOffPct) === d ? 'bg-emerald-600 text-white font-bold' : 'text-gray-400 hover:text-white'"
+                          class="px-2 py-0.5 rounded font-mono transition">-{{ d }}%</button>
+                </div>
+                <div class="flex items-center space-x-1">
+                  <input type="number" min="0" max="90" step="0.5" v-model.number="refiningEmvDiscountOffPct"
+                         class="w-14 px-1.5 py-0.5 bg-albion-card border border-emerald-600/60 rounded text-right text-emerald-300 font-mono">
+                  <span class="text-gray-400">%</span>
+                </div>
+                <span class="text-[11px] text-gray-300 font-mono">
+                  實收 = 暫估 EMV × {{ Number((100 - Math.min(90, Math.max(0, Number(refiningEmvDiscountOffPct || 0)))).toFixed(1)) }}%（玩家直交 0% 免市場稅）
+                </span>
+              </div>
+              <div class="text-[10px] text-amber-300/90">
+                ⚠️ 暫訂：目前以「皇家五城最低賣價中位數」近似遊戲內預估價值 (EMV)，待確認官方計算公式後更新；點擊售價旁 <b>✏️</b> 可覆寫為遊戲內實際 EMV。
               </div>
             </div>
           </div>
@@ -4276,10 +4303,35 @@
                       </td>
 
                       <td class="py-2.5 px-2 text-right whitespace-nowrap">
-                        <div class="font-bold text-white">{{ r.sellPick.price > 0 ? formatNumber(r.sellPick.price) : '-' }}</div>
-                        <div class="text-[9px] text-emerald-300 font-sans">
-                          📍 {{ r.sellPick.cityShort }} · 實收 {{ formatNumber(r.netRev) }}
-                        </div>
+                        <template v-if="refiningSellTarget === 'emv_trade'">
+                          <div v-if="editingRefiningEmvId === r.out_api_id" @click.stop class="flex items-center justify-end space-x-1">
+                            <input type="number" min="1" v-model.number="editingRefiningEmvPrice"
+                                   @keyup.enter="saveCustomRefiningEmv(r)"
+                                   @keyup.esc="cancelEditRefiningEmv"
+                                   placeholder="預估價值"
+                                   class="w-20 px-1.5 py-0.5 bg-albion-card border border-amber-500 rounded text-right text-amber-200 font-mono text-[11px] focus:outline-none">
+                            <button @click="saveCustomRefiningEmv(r)" class="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold" title="儲存手動 EMV">✓</button>
+                            <button v-if="r.sellPick.isManualEmv" @click="saveCustomRefiningEmv(r, true)" class="px-1.5 py-0.5 rounded bg-amber-800 hover:bg-amber-700 text-amber-100 text-[10px] font-bold" title="恢復暫估">🔄</button>
+                            <button @click="cancelEditRefiningEmv" class="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-[10px] font-bold">✕</button>
+                          </div>
+                          <div v-else>
+                            <div class="inline-flex items-center space-x-1">
+                              <span class="font-bold text-white">{{ r.sellPick.price > 0 ? formatNumber(r.sellPick.price) : '-' }}</span>
+                              <button @click.stop="startEditRefiningEmv(r)"
+                                      title="手動覆寫遊戲內實際預估價值 (EMV)"
+                                      class="text-[10px] text-amber-300/80 hover:text-amber-200 transition">✏️</button>
+                            </div>
+                            <div class="text-[9px] font-sans" :class="r.sellPick.isManualEmv ? 'text-amber-300' : 'text-emerald-300'">
+                              {{ r.sellPick.isManualEmv ? '✏️自訂EMV' : '暫估EMV' }} {{ formatNumber(r.sellPick.emvBase) }} -{{ refiningEmvDiscountOffPct }}% · 免稅
+                            </div>
+                          </div>
+                        </template>
+                        <template v-else>
+                          <div class="font-bold text-white">{{ r.sellPick.price > 0 ? formatNumber(r.sellPick.price) : '-' }}</div>
+                          <div class="text-[9px] text-emerald-300 font-sans">
+                            📍 {{ r.sellPick.cityShort }} · 實收 {{ formatNumber(r.netRev) }}
+                          </div>
+                        </template>
                       </td>
 
                       <td class="py-2.5 px-2 text-right whitespace-nowrap">
@@ -4380,7 +4432,7 @@
 
                           <div class="bg-albion-card border rounded-lg p-2.5"
                                :class="getRefiningBatchSimulation(r).totalProfit >= 0 ? 'border-emerald-600/50 bg-emerald-950/20' : 'border-rose-600/50 bg-rose-950/20'">
-                            <div class="text-[10px] text-gray-400">預估總淨利 ({{ r.sellPick.cityShort }} 出貨 · 稅 {{ refiningTaxPct }}%)</div>
+                            <div class="text-[10px] text-gray-400">預估總淨利 ({{ r.sellPick.cityShort }} 出貨 · {{ r.effectiveTaxPct === 0 ? '免稅 0%' : '稅 ' + r.effectiveTaxPct + '%' }})</div>
                             <div class="text-base font-mono font-extrabold mt-0.5" :class="getProfitTextClass(getRefiningBatchSimulation(r).totalProfit)">
                               {{ formatSignedNumber(getRefiningBatchSimulation(r).totalProfit) }} 銀
                             </div>
@@ -4881,6 +4933,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="/static/js/main.js?v=20261221a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261221a')"></script>
+  <script type="module" src="/static/js/main.js?v=20261221b" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261221b')"></script>
 </body>
 </html>

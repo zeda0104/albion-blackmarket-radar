@@ -43,7 +43,7 @@ export const REFINING_CITY_SHORT = {
 const ROYAL_FIVE = ['Fort Sterling', 'Martlock', 'Lymhurst', 'Thetford', 'Bridgewatch'];
 
 export function useRefining(state, specs = null, ledger = null) {
-  const { computed } = window.Vue;
+  const { ref, computed } = window.Vue;
   const {
     refiningItems,
     refiningResources,
@@ -56,6 +56,8 @@ export function useRefining(state, specs = null, ledger = null) {
     refiningUseFocus,
     refiningBuyMode,
     refiningSellTarget,
+    refiningEmvDiscountOffPct,
+    customEmvPrices,
     refiningDailyBonus,
     refiningTaxPct,
     refiningStationFee,
@@ -73,6 +75,61 @@ export function useRefining(state, specs = null, ledger = null) {
     priceCheckerPage,
     copyTextWithFeedback,
   } = state;
+
+  const editingRefiningEmvId = ref(null);
+  const editingRefiningEmvPrice = ref(null);
+
+  const getRefiningEmvInfo = (item) => {
+    if (!item) return { emvBase: 0, isManual: false, cityCount: 0 };
+    const manual = Number((customEmvPrices.value || {})[item.out_api_id] || 0);
+    if (manual > 0) {
+      return { emvBase: manual, isManual: true, cityCount: 0 };
+    }
+    const prices = [];
+    const cityMap = item.out_city_prices || {};
+    for (const c of ROYAL_FIVE) {
+      const p = Number((cityMap[c] || {}).sell_min || 0);
+      if (p > 0) prices.push(p);
+    }
+    if (prices.length === 0) return { emvBase: 0, isManual: false, cityCount: 0 };
+    prices.sort((a, b) => a - b);
+    const mid = Math.floor(prices.length / 2);
+    const emvBase = prices.length % 2 === 1
+      ? prices[mid]
+      : Math.round((prices[mid - 1] + prices[mid]) / 2);
+    return { emvBase, isManual: false, cityCount: prices.length };
+  };
+
+  const startEditRefiningEmv = (item) => {
+    if (!item) return;
+    editingRefiningEmvId.value = item.out_api_id;
+    editingRefiningEmvPrice.value = getRefiningEmvInfo(item).emvBase || null;
+  };
+
+  const cancelEditRefiningEmv = () => {
+    editingRefiningEmvId.value = null;
+    editingRefiningEmvPrice.value = null;
+  };
+
+  const saveCustomRefiningEmv = (item, clear = false) => {
+    if (!item) return;
+    const next = { ...(customEmvPrices.value || {}) };
+    if (clear) {
+      delete next[item.out_api_id];
+      customEmvPrices.value = next;
+      cancelEditRefiningEmv();
+      if (specs && specs.saveSpecsToFile) specs.saveSpecsToFile(false);
+      copyTextWithFeedback(`已清除 ${item.name} 手動預估價值，恢復暫估計算`, 'EMV 已重設');
+      return;
+    }
+    const val = Math.round(Number(editingRefiningEmvPrice.value || 0));
+    if (val <= 0) return;
+    next[item.out_api_id] = val;
+    customEmvPrices.value = next;
+    cancelEditRefiningEmv();
+    if (specs && specs.saveSpecsToFile) specs.saveSpecsToFile(false);
+    copyTextWithFeedback(`${item.name} 預估價值已設為 ${val.toLocaleString()} 銀幣`, 'EMV 已鎖定');
+  };
 
   const getRefiningSpec = (family, baseTier) => {
     const famMap = (refiningSpecs.value || {})[family];
@@ -191,7 +248,22 @@ export function useRefining(state, specs = null, ledger = null) {
     return { price: bestP, city: bestC || bonusCity, cityShort: REFINING_CITY_SHORT[bestC || bonusCity] || '-' };
   };
 
-  const pickSellCityPrice = (cityMap, targetMode, bonusCity) => {
+  const pickSellCityPrice = (cityMap, targetMode, bonusCity, item = null) => {
+    if (targetMode === 'emv_trade') {
+      const info = getRefiningEmvInfo(item);
+      const offPct = Math.min(90, Math.max(0, Number(refiningEmvDiscountOffPct.value || 0)));
+      const price = info.emvBase > 0 ? Math.round(info.emvBase * (1 - offPct / 100.0)) : 0;
+      return {
+        price,
+        city: 'emv_trade',
+        cityShort: `玩家交易 -${offPct}%`,
+        isEmvTrade: true,
+        emvBase: info.emvBase,
+        isManualEmv: info.isManual,
+        emvCityCount: info.cityCount,
+        discountOffPct: offPct,
+      };
+    }
     if (!cityMap) return { price: 0, city: bonusCity || '', cityShort: '-' };
     if (targetMode === 'bonus_city') {
       const p = Number((cityMap[bonusCity] || {}).sell_min || 0);
@@ -217,7 +289,7 @@ export function useRefining(state, specs = null, ledger = null) {
   const computeRefiningMetrics = (item) => {
     const rawPick = pickBestCityPrice(item.raw_city_prices, refiningBuyMode.value, item.bonus_city);
     const prevPick = pickBestCityPrice(item.prev_city_prices, refiningBuyMode.value, item.bonus_city);
-    const sellPick = pickSellCityPrice(item.out_city_prices, refiningSellTarget.value, item.bonus_city);
+    const sellPick = pickSellCityPrice(item.out_city_prices, refiningSellTarget.value, item.bonus_city, item);
 
     const hasAllQuotes = rawPick.price > 0 && prevPick.price > 0 && sellPick.price > 0;
     const rawInputCost = (rawPick.price > 0 && prevPick.price > 0)
@@ -231,7 +303,9 @@ export function useRefining(state, specs = null, ledger = null) {
 
     const unitCostNf = rawInputCost > 0 ? Math.round(rawInputCost * (1.0 - rrrNf)) + stationFee : 0;
     const unitCostF = rawInputCost > 0 ? Math.round(rawInputCost * (1.0 - rrrF)) + stationFee : 0;
-    const feeFactor = 1.0 - (Math.max(0, Number(refiningTaxPct.value || 0)) / 100.0);
+    const isEmvTrade = refiningSellTarget.value === 'emv_trade';
+    const effectiveTaxPct = isEmvTrade ? 0 : Math.max(0, Number(refiningTaxPct.value || 0));
+    const feeFactor = 1.0 - (effectiveTaxPct / 100.0);
     const netRev = sellPick.price > 0 ? Math.round(sellPick.price * feeFactor) : 0;
 
     const profitNf = (hasAllQuotes && unitCostNf > 0) ? (netRev - unitCostNf) : 0;
@@ -260,6 +334,7 @@ export function useRefining(state, specs = null, ledger = null) {
       unitCostF,
       activeCost,
       netRev,
+      effectiveTaxPct,
       profitNf,
       profitF,
       activeProfit,
@@ -406,7 +481,7 @@ export function useRefining(state, specs = null, ledger = null) {
       `1. 原材：T${item.tier} ${item.raw_name} × ${formatNumber(sim.rawBuyQty)} 顆 (${item.rawPick.cityShort} @ ${formatNumber(item.rawPick.price)} = ${formatNumber(sim.rawBudget)} 銀)`,
       `2. 下階材：T${item.prev_tier} ${item.refined_name} × ${formatNumber(sim.prevBuyQty)} 份 (${item.prevPick.cityShort} @ ${formatNumber(item.prevPick.price)} = ${formatNumber(sim.prevBudget)} 銀)`,
       `3. 工坊稅：${formatNumber(sim.totalStationFee)} 銀｜專注耗用：${formatNumber(sim.totalFocus)} 點`,
-      `4. 出貨：${item.sellPick.cityShort} @ ${formatNumber(item.sellPick.price)} (稅 ${refiningTaxPct.value}%) → 預估總淨利 ${sim.totalProfit >= 0 ? '+' : ''}${formatNumber(sim.totalProfit)} 銀`,
+      `4. 出貨：${item.sellPick.cityShort} @ ${formatNumber(item.sellPick.price)} (${item.effectiveTaxPct === 0 ? '免稅 0%' : `稅 ${item.effectiveTaxPct}%`}) → 預估總淨利 ${sim.totalProfit >= 0 ? '+' : ''}${formatNumber(sim.totalProfit)} 銀`,
     ];
     copyTextWithFeedback(lines.join('\n'), '已複製精煉採購清單');
   };
@@ -438,7 +513,7 @@ export function useRefining(state, specs = null, ledger = null) {
         qty: sim.qty,
         price: item.sellPick.price || 0,
         fee: taxFee,
-        sell_mode: Number(refiningTaxPct.value) === 0 ? 'none' : (Number(refiningTaxPct.value) >= 5 ? 'order' : 'instant'),
+        sell_mode: Number(item.effectiveTaxPct) === 0 ? 'none' : (Number(item.effectiveTaxPct) >= 5 ? 'order' : 'instant'),
       });
       if (ledger && ledger.loadLedgerData) await ledger.loadLedgerData();
       copyTextWithFeedback(`已寫入 ${item.name} ×${sim.qty} 精煉收支至記帳本`, '記帳成功');
@@ -575,5 +650,10 @@ export function useRefining(state, specs = null, ledger = null) {
     startEditRefResPrice,
     cancelEditRefResPrice,
     saveManualRefResPrice,
+    editingRefiningEmvId,
+    editingRefiningEmvPrice,
+    startEditRefiningEmv,
+    cancelEditRefiningEmv,
+    saveCustomRefiningEmv,
   };
 }

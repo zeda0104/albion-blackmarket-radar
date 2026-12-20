@@ -892,8 +892,8 @@ class TestChecklist24Fixes(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("?v=20261221a", html)
-        self.assertNotIn("?v=20261220b", html)
+        self.assertIn("?v=20261221b", html)
+        self.assertNotIn("?v=20261221a", html)
         self.assertIn("量化製造與查價網", html)
         self.assertIn("radarEmptyDiagnostics", html)
         self.assertIn("materialsMissingQuoteCount", html)
@@ -1179,10 +1179,15 @@ class TestRefiningModule(unittest.TestCase):
             html = f.read()
         self.assertIn("皇家城市最高價", html)
         self.assertNotIn("六城最高價", html)
+        self.assertIn("emv_trade", html)
+        self.assertIn("玩家交易", html)
+        self.assertIn("refiningEmvDiscountOffPct", html)
 
         with open(os.path.join(root, "static", "js", "refining.js"), encoding="utf-8") as f:
             refining_js = f.read()
         self.assertNotIn("SIX_CITIES", refining_js)
+        self.assertIn("getRefiningEmvInfo", refining_js)
+        self.assertIn("saveCustomRefiningEmv", refining_js)
 
 
 if __name__ == "__main__":

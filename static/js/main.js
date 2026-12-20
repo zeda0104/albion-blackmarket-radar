@@ -24,14 +24,14 @@ import {
   getArtifactTierBadgeClass,
   getArtifactTierShortLabel,
 } from './utils.js?v=20261220b';
-import { createCoreState } from './state.js?v=20261220b';
+import { createCoreState } from './state.js?v=20261221b';
 import { useLedger } from './ledger.js?v=20261220b';
 import { useSpecs } from './specs.js?v=20261220b';
 import { useRadar } from './radar.js?v=20261220b';
 import { useRoyal } from './royal.js?v=20261220b';
 import { useBatch } from './batch.js?v=20261220b';
 import { useMammoth } from './mammoth.js?v=20261220b';
-import { useRefining } from './refining.js?v=20261221a';
+import { useRefining } from './refining.js?v=20261221b';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 

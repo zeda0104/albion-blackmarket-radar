@@ -217,7 +217,9 @@ export function createCoreState() {
   const refiningSearch = ref('');
   const refiningUseFocus = ref(localStorage.getItem('albion_refining_use_focus') !== 'false');
   const refiningBuyMode = ref(localStorage.getItem('albion_refining_buy_mode') || 'bonus_city'); // 'bonus_city' | 'cheapest_royal'
-  const refiningSellTarget = ref(localStorage.getItem('albion_refining_sell_target') || 'bonus_city'); // 'bonus_city' | 'best_city' | 'Caerleon' | ...
+  const refiningSellTarget = ref(localStorage.getItem('albion_refining_sell_target') || 'bonus_city'); // 'bonus_city' | 'best_city' | 'emv_trade' | 'Caerleon' | ...
+  const _savedRefEmvOff = localStorage.getItem('albion_refining_emv_discount_off_pct');
+  const refiningEmvDiscountOffPct = ref(_savedRefEmvOff !== null && !Number.isNaN(parseFloat(_savedRefEmvOff)) ? parseFloat(_savedRefEmvOff) : 5);
   const refiningDailyBonus = ref(parseFloat(localStorage.getItem('albion_refining_daily_bonus') || '0'));
   const refiningTaxPct = ref(parseFloat(localStorage.getItem('albion_refining_tax_pct') || '6.5'));
   const refiningStationFee = ref(parseFloat(localStorage.getItem('albion_refining_station_fee') || '400'));
@@ -290,6 +292,7 @@ export function createCoreState() {
   watch(refiningUseFocus, (val) => localStorage.setItem('albion_refining_use_focus', val ? 'true' : 'false'));
   watch(refiningBuyMode, (val) => localStorage.setItem('albion_refining_buy_mode', val));
   watch(refiningSellTarget, (val) => localStorage.setItem('albion_refining_sell_target', val));
+  watch(refiningEmvDiscountOffPct, (val) => localStorage.setItem('albion_refining_emv_discount_off_pct', String(val ?? 5)));
   watch(refiningDailyBonus, (val) => localStorage.setItem('albion_refining_daily_bonus', String(val || 0)));
   watch(refiningTaxPct, (val) => localStorage.setItem('albion_refining_tax_pct', String(val ?? 6.5)));
   watch(refiningStationFee, (val) => localStorage.setItem('albion_refining_station_fee', String(val ?? 400)));
@@ -460,6 +463,7 @@ export function createCoreState() {
     refiningUseFocus,
     refiningBuyMode,
     refiningSellTarget,
+    refiningEmvDiscountOffPct,
     refiningDailyBonus,
     refiningTaxPct,
     refiningStationFee,
