@@ -489,6 +489,7 @@ export const getArtifactTierBadgeClass = (artTier) => {
   if (artTier === 'rune') return 'bg-sky-950/90 text-sky-300 border border-sky-700/70';
   if (artTier === 'soul') return 'bg-rose-950/90 text-rose-300 border border-rose-700/70';
   if (artTier === 'relic') return 'bg-purple-950/90 text-purple-300 border border-purple-700/70';
+  if (artTier === 'avalon') return 'bg-amber-950/90 text-amber-300 border border-amber-500/70';
   return 'bg-gray-800 text-gray-300 border border-gray-700';
 };
 
@@ -496,6 +497,7 @@ export const getArtifactTierShortLabel = (artTier) => {
   if (artTier === 'rune') return '符文';
   if (artTier === 'soul') return '魂石';
   if (artTier === 'relic') return '遺跡';
+  if (artTier === 'avalon') return '阿瓦隆';
   return '神器';
 };
 

@@ -892,8 +892,8 @@ class TestChecklist24Fixes(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("?v=20261220a", html)
-        self.assertNotIn("?v=20261217a", html)
+        self.assertIn("?v=20261220b", html)
+        self.assertNotIn("?v=20261220a", html)
         self.assertIn("量化製造與查價網", html)
         self.assertIn("radarEmptyDiagnostics", html)
         self.assertIn("materialsMissingQuoteCount", html)
@@ -917,15 +917,64 @@ class TestChecklist24Fixes(unittest.TestCase):
 class TestArtifactsEmvAndPriceChecker(unittest.TestCase):
     def test_artifact_definitions_and_zero_rrr_pricing(self):
         self.assertEqual(len(items_database.ARTIFACT_EQUIPMENT_DEFINITIONS), 84)
+        self.assertEqual(len(items_database.AVALON_EQUIPMENT_DEFINITIONS), 28)
         all_eqs = items_database.get_all_equipment_items()
-        self.assertEqual(len(all_eqs), 164 * 20)
+        self.assertEqual(len(all_eqs), 192 * 20)
         all_arts = items_database.get_all_artifact_items()
-        self.assertEqual(len(all_arts), 84 * 5)
+        self.assertEqual(len(all_arts), 112 * 5)
+        all_ench = items_database.get_all_enchant_material_ids()
+        self.assertEqual(len(all_ench), 20)
+        self.assertEqual(len([e for e in all_ench if e["mat_type"] == "SHARD_AVALONIAN"]), 5)
 
         # Pick 2H_BOW_KEEPER (巴頓之弓, 32 PLANKS + 1 ARTEFACT_2H_BOW_KEEPER) at T4.0
         badon = next(e for e in all_eqs if e["api_id"] == "T4_2H_BOW_KEEPER")
         self.assertTrue(badon["is_artifact"])
         self.assertEqual(badon["artifact_api_id"], "T4_ARTEFACT_2H_BOW_KEEPER")
+
+        # Verify Avalonian Mistpiercer (T6_2H_BOW_AVALON) 0% RRR artifact pricing
+        mist = next(e for e in all_eqs if e["api_id"] == "T6_2H_BOW_AVALON")
+        self.assertTrue(mist["is_artifact"])
+        self.assertEqual(mist["artifact_tier"], "avalon")
+        self.assertEqual(mist["artifact_api_id"], "T6_ARTEFACT_2H_BOW_AVALON")
+        mist_mats = {
+            ("PLANKS", "6.0"): {
+                "mat_type": "PLANKS",
+                "tier": "6.0",
+                "caerleon_price": 1000,
+                "available_qty": 320,
+                "refining_price": 900,
+                "refining_available_qty": 320,
+                "refining_city_zh": "白城",
+            }
+        }
+        mist_art_map = {
+            "T6_ARTEFACT_2H_BOW_AVALON": {
+                "api_id": "T6_ARTEFACT_2H_BOW_AVALON",
+                "caerleon_price": 120000,
+                "best_royal_price": 100000,
+                "best_royal_city": "Lymhurst",
+                "best_royal_city_zh": "綠城",
+            }
+        }
+        mist_cfg = SimpleNamespace(
+            inner_spec=100, outer_spec=100, food="kraken",
+            tax=0.04, order_fee=0.025, sell_mode="order",
+            rrr_no_focus=0.152, rrr_focus=0.479, journal_mode="off",
+            safe_batch_pct=0.15, safe_batch_cap=50, bubble_threshold=0.35,
+            mastery_specs={}, item_specs={},
+        )
+        mist_entry = pricing_engine.build_equipment_entry(
+            eq=mist,
+            mat_dict=mist_mats,
+            bm_prices={"T6_2H_BOW_AVALON": {"prices": {1: 200000}, "dates": {1: "2026-12-20T00:00:00"}}},
+            bm_history={"T6_2H_BOW_AVALON": {"total_7d_vol": 21, "daily_avg_vol": 3.0, "avg_price_7d": 200000, "common_7d_avg": 200000, "recent_avg_price": 200000, "recent_vol": 6, "liquidity_rating": "低流通", "by_q": {}}},
+            journal_prices={},
+            rune_prices_map={},
+            cfg=mist_cfg,
+            artifact_price_map=mist_art_map,
+        )
+        self.assertEqual(mist_entry["cost_no_focus"], round(32000 * (1 - 0.152)) + 120000)
+        self.assertEqual(mist_entry["royal_cost_no_focus"], round(28800 * (1 - 0.248)) + 100000)
 
         mat_dict = {
             ("PLANKS", "4.0"): {
@@ -1028,6 +1077,10 @@ class TestArtifactsEmvAndPriceChecker(unittest.TestCase):
         self.assertIn("coming_potion", html)
         self.assertIn("currentTab === 'refining'", html)
         self.assertIn("raw_resources", html)
+        self.assertIn("avalon", html)
+        self.assertIn("阿瓦隆碎片", html)
+        self.assertIn("specsSubTab", html)
+        self.assertIn("refiningTotalSpecAll", html)
 
 
 class TestRefiningModule(unittest.TestCase):

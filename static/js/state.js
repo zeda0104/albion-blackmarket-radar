@@ -1,5 +1,5 @@
 // 全域響應式狀態初始化與 localStorage 持久化同步
-import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261220a';
+import { safeParseJSON, safeParseLocalStorage } from './utils.js?v=20261220b';
 
 const defaultDailyQuests = [
   { id: 'scan', icon: '🔄', title: '【市場行情掃描】更新 AODP 實時行情', desc: '確保資料新鮮度，點擊「更新黑市行情」抓取最新六大城原物料與黑市買單。', done: false, action: 'scan' },
@@ -126,6 +126,8 @@ export function createCoreState() {
   const itemSpecs = ref(safeParseLocalStorage('albion_item_specs', {}));
   const masterySpecs = ref(safeParseLocalStorage('albion_mastery_specs', {}));
   const specsWorkshop = ref('all');
+  const specsSubTab = ref('crafting'); // 'crafting' | 'refining'
+  const specsArtifactFilter = ref('all'); // 'all' | 'non_artifact' | 'artifact' | 'rune' | 'soul' | 'relic' | 'avalon'
   const specsSearchQuery = ref('');
   const expandedSpecGroups = ref([]);
   const onlyNotMaxSpecs = ref(false);
@@ -395,6 +397,8 @@ export function createCoreState() {
     itemSpecs,
     masterySpecs,
     specsWorkshop,
+    specsSubTab,
+    specsArtifactFilter,
     specsSearchQuery,
     expandedSpecGroups,
     onlyNotMaxSpecs,

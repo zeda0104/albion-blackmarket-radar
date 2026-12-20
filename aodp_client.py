@@ -548,8 +548,8 @@ class AODPClient:
         return raw_map
 
     def fetch_enchant_materials_raw(self) -> Dict[Tuple[str, str], Dict[str, Any]]:
-        """抓取全城 T4~T8 符文 (RUNE)、魂石 (SOUL)、遺跡 (RELIC) 跨城報價"""
-        ids = [f"T{t}_{m}" for m in ["RUNE", "SOUL", "RELIC"] for t in [4, 5, 6, 7, 8]]
+        """抓取全城 T4~T8 符文 (RUNE)、魂石 (SOUL)、遺跡 (RELIC)、阿瓦隆碎片 (SHARD_AVALONIAN) 跨城報價"""
+        ids = [f"T{t}_{m}" for m in ["RUNE", "SOUL", "RELIC", "SHARD_AVALONIAN"] for t in [4, 5, 6, 7, 8]]
         locations_str = ",".join(quote(c) for c in ALL_MARKET_CITIES)
         url = f"{self.base_url}/prices/{','.join(ids)}?locations={locations_str}&qualities=1"
         raw_map: Dict[Tuple[str, str], Dict[str, Any]] = {}

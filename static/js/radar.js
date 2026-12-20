@@ -7,7 +7,7 @@ import {
   apiSaveManualMaterialPrice,
   apiRefreshArtifacts,
   apiSaveManualArtifactPrice,
-} from './api.js?v=20261220a';
+} from './api.js?v=20261220b';
 import {
   formatMaterialAge,
   formatNumber,
@@ -15,7 +15,7 @@ import {
   getRoyalItemCost,
   safeParseJSON,
   computeSafeBatchBreakdown,
-} from './utils.js?v=20261220a';
+} from './utils.js?v=20261220b';
 
 export function useRadar(state, specs) {
   const { computed } = window.Vue;
@@ -741,7 +741,7 @@ export function useRadar(state, specs) {
       tags.push(`附魔:.${selectedEnchants.value.join('/.')}`);
     }
     if (artifactFilter.value !== 'all') {
-      const artMap = { non_artifact: '僅無神器', artifact: '全部神器', rune: '符文神器', soul: '魂石神器', relic: '遺跡神器' };
+      const artMap = { non_artifact: '僅無神器', artifact: '全部神器', rune: '符文神器', soul: '魂石神器', relic: '遺跡神器', avalon: '阿瓦隆神器' };
       tags.push(`神器:${artMap[artifactFilter.value] || artifactFilter.value}`);
     }
     if (isVolumeOnly.value) tags.push('高流動跑量');
@@ -856,7 +856,7 @@ export function useRadar(state, specs) {
       list = list.filter(e => !e.is_artifact);
     } else if (artifactFilter.value === 'artifact') {
       list = list.filter(e => !!e.is_artifact);
-    } else if (['rune', 'soul', 'relic'].includes(artifactFilter.value)) {
+    } else if (['rune', 'soul', 'relic', 'avalon'].includes(artifactFilter.value)) {
       list = list.filter(e => e.is_artifact && e.artifact_tier === artifactFilter.value);
     }
 

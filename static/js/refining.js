@@ -4,11 +4,11 @@ import {
   apiRefreshRefining,
   apiSaveManualRefiningPrice,
   apiAddLedger,
-} from './api.js?v=20261220a';
+} from './api.js?v=20261220b';
 import {
   calcExactRecycledBuyQty,
   formatNumber,
-} from './utils.js?v=20261220a';
+} from './utils.js?v=20261220b';
 
 export const REFINING_FAMILIES = [
   { key: 'all', label: '全部資源', icon: '⚒️', cityShort: '六大城' },
@@ -105,6 +105,40 @@ export function useRefining(state, specs = null, ledger = null) {
     let sum = 0;
     for (const t of [4, 5, 6, 7, 8]) sum += getRefiningSpec(family, t);
     return sum;
+  };
+
+  const refiningTotalSpecAll = computed(() => {
+    return ['PLANKS', 'LEATHER', 'CLOTH', 'METALBAR', 'STONEBLOCK'].reduce(
+      (sum, fam) => sum + getRefiningFamilyTotalSpec(fam),
+      0
+    );
+  });
+
+  const setAllRefiningSpecs = (level = 100) => {
+    const clamped = Math.max(0, Math.min(100, parseInt(level, 10) || 0));
+    const next = {};
+    for (const fam of ['PLANKS', 'LEATHER', 'CLOTH', 'METALBAR', 'STONEBLOCK']) {
+      next[fam] = { 4: clamped, 5: clamped, 6: clamped, 7: clamped, 8: clamped };
+    }
+    refiningSpecs.value = next;
+    localStorage.setItem('albion_refining_specs', JSON.stringify(next));
+    if (specs && specs.saveSpecsToFile) specs.saveSpecsToFile(false);
+    copyTextWithFeedback(`已將全部 5 大資源 T4~T8 精煉專精設為 ${clamped} 級`, '精煉專精已更新');
+  };
+
+  const getRefiningTierFce = (family, baseTier) => {
+    const own = getRefiningSpec(family, baseTier);
+    const totalFam = getRefiningFamilyTotalSpec(family);
+    return (own * 250) + (totalFam * 30);
+  };
+
+  const getRefiningTierFocusPreview = (family, baseTier, enchant = 0) => {
+    const equiv = Number(baseTier || 4) + Number(enchant || 0);
+    const baseF = REFINING_BASE_FOCUS[equiv] || 54;
+    const fce = getRefiningTierFce(family, baseTier);
+    const focusCost = Math.max(1, Math.round(baseF * Math.pow(0.5, fce / 10000.0)));
+    const crafts10k = Math.floor(10000 / focusCost);
+    return { focusCost, crafts10k, fce };
   };
 
   const calcRefiningRrr = (isFocus) => {
@@ -518,6 +552,10 @@ export function useRefining(state, specs = null, ledger = null) {
     setRefiningSpec,
     setRefiningFamilyAllMax,
     getRefiningFamilyTotalSpec,
+    refiningTotalSpecAll,
+    setAllRefiningSpecs,
+    getRefiningTierFce,
+    getRefiningTierFocusPreview,
     toggleRefiningMajorTier,
     toggleRefiningEnchant,
     evaluatedRefiningList,

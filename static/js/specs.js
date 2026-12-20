@@ -1,6 +1,6 @@
 // 專精配置、多重擲骰品質機率、專注效率 FCE 與系統備份還原
-import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261220a';
-import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261220a';
+import { apiGetSpecs, apiSaveSpecs, apiRestoreLedger } from './api.js?v=20261220b';
+import { CRAFTING_BASE_FOCUS_PER_MAT, safeParseLocalStorage } from './utils.js?v=20261220b';
 
 export function useSpecs(state, ledger, hooks = {}) {
   const { computed, watch } = window.Vue;
@@ -21,6 +21,8 @@ export function useSpecs(state, ledger, hooks = {}) {
     equipments,
     equipmentDefinitions,
     specsWorkshop,
+    specsSubTab,
+    specsArtifactFilter,
     specsSearchQuery,
     expandedSpecGroups,
     onlyNotMaxSpecs,
@@ -180,6 +182,11 @@ export function useSpecs(state, ledger, hooks = {}) {
       food_type: 'kraken',
       item_specs: itemSpecs.value,
       mastery_specs: masterySpecs.value,
+      refining_specs: refiningSpecs.value,
+      custom_emv_prices: customEmvPrices.value,
+      royal_sell_channel: royalSellChannel.value,
+      royal_emv_discount: royalEmvDiscountPct.value,
+      royal_emv_tax: royalEmvTaxPct.value,
       daily_quests: dailyQuests.value,
       ledger_records: ledgerRecords.value,
       batch_list: batchList.value,
@@ -212,6 +219,23 @@ export function useSpecs(state, ledger, hooks = {}) {
         if (data.mastery_specs && typeof data.mastery_specs === 'object') {
           masterySpecs.value = data.mastery_specs;
           localStorage.setItem('albion_mastery_specs', JSON.stringify(data.mastery_specs));
+        }
+        if (data.refining_specs && typeof data.refining_specs === 'object') {
+          refiningSpecs.value = { ...refiningSpecs.value, ...data.refining_specs };
+          localStorage.setItem('albion_refining_specs', JSON.stringify(refiningSpecs.value));
+        }
+        if (data.custom_emv_prices && typeof data.custom_emv_prices === 'object') {
+          customEmvPrices.value = { ...customEmvPrices.value, ...data.custom_emv_prices };
+          localStorage.setItem('albion_custom_emv_prices', JSON.stringify(customEmvPrices.value));
+        }
+        if (data.royal_sell_channel) {
+          royalSellChannel.value = data.royal_sell_channel;
+        }
+        if (data.royal_emv_discount !== undefined && data.royal_emv_discount !== null) {
+          royalEmvDiscountPct.value = Number(data.royal_emv_discount);
+        }
+        if (data.royal_emv_tax !== undefined && data.royal_emv_tax !== null) {
+          royalEmvTaxPct.value = Number(data.royal_emv_tax);
         }
         if (data.user_base_capital !== undefined) {
           userBaseCapital.value = data.user_base_capital;
@@ -325,9 +349,20 @@ export function useSpecs(state, ledger, hooks = {}) {
         return eq.cat === specsWorkshop.value;
       });
     }
+    if (specsArtifactFilter.value === 'non_artifact') {
+      list = list.filter(eq => !eq.is_artifact);
+    } else if (specsArtifactFilter.value === 'artifact') {
+      list = list.filter(eq => !!eq.is_artifact);
+    } else if (['rune', 'soul', 'relic', 'avalon'].includes(specsArtifactFilter.value)) {
+      list = list.filter(eq => eq.is_artifact && eq.artifact_tier === specsArtifactFilter.value);
+    }
     if (specsSearchQuery.value.trim()) {
       const q = specsSearchQuery.value.trim().toLowerCase();
-      list = list.filter(eq => (eq.name && eq.name.toLowerCase().includes(q)) || (eq.subcat && eq.subcat.toLowerCase().includes(q)));
+      list = list.filter(eq =>
+        (eq.name && eq.name.toLowerCase().includes(q)) ||
+        (eq.subcat && eq.subcat.toLowerCase().includes(q)) ||
+        (eq.artifact_name && eq.artifact_name.toLowerCase().includes(q))
+      );
     }
     if (onlyNotMaxSpecs.value) {
       list = list.filter(eq => getItemSpec(eq.id) < 100 || getMasterySpec(eq.subcat) < 100);
@@ -434,17 +469,31 @@ export function useSpecs(state, ledger, hooks = {}) {
     };
   };
 
-  // 計算單件裝備總專注效率點數 (FCE): 內圈×30 + 自身單品×250 + 同系所有非神器單品共享×30
+  // 計算單件裝備總專注效率點數 (FCE): 內圈×30 + 自身單品×250 + 同系非神器單品×30 + 同系神器單品×15
   const getItemFocusEfficiency = (item) => {
     if (!item) return { eff: 0, inner: 100, outer: 100, mutualSpecSum: 100, siblingCount: 1 };
     const baseId = item.base_id || item.id || (item.api_id ? item.api_id.replace(/^T\d+_/, '').replace(/@\d+$/, '') : '');
     const inner = getMasterySpec(item.subcat);
     const outer = getItemSpec(baseId);
     const siblings = equipmentDefinitions.value.filter(eq => eq.subcat === item.subcat && (!item.cat || eq.cat === item.cat));
-    const mutualSpecSum = siblings.length > 0
-      ? siblings.reduce((sum, sib) => sum + getItemSpec(sib.id), 0)
-      : outer;
-    const eff = (inner * 30) + (outer * 250) + (mutualSpecSum * 30);
+    let mutualEff = outer * 30;
+    let mutualSpecSum = outer;
+    if (siblings.length > 0) {
+      mutualEff = 0;
+      mutualSpecSum = 0;
+      siblings.forEach(sib => {
+        if (sib.is_artifact) {
+          const val = itemSpecs.value[sib.id] !== undefined ? Math.max(0, Math.min(100, Number(itemSpecs.value[sib.id]) || 0)) : 0;
+          mutualEff += val * 15;
+          mutualSpecSum += val;
+        } else {
+          const val = getItemSpec(sib.id);
+          mutualEff += val * 30;
+          mutualSpecSum += val;
+        }
+      });
+    }
+    const eff = (inner * 30) + (outer * 250) + mutualEff;
     return { eff, inner, outer, mutualSpecSum, siblingCount: siblings.length || 1 };
   };
 

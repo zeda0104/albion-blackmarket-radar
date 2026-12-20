@@ -29,7 +29,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=20261220a">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261220b">
 </head>
 <body class="min-h-screen">
   <!-- 啟動載入與舊快取防黑屏診斷畫面 -->
@@ -76,7 +76,7 @@
             {{ serverNameText }}
           </span>
           <span class="text-[11px] px-2 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50 hidden xl:inline whitespace-nowrap shrink-0">
-            4.0 ~ 8.3 全裝備＋三階神器
+            4.0 ~ 8.3 全裝備＋四階神器（含阿瓦隆）
           </span>
         </div>
 
@@ -654,7 +654,8 @@
                         {v: 'artifact', l: '✨ 全部神器'},
                         {v: 'rune', l: '🔵 符文神器'},
                         {v: 'soul', l: '🔴 魂石神器'},
-                        {v: 'relic', l: '🟣 遺跡神器'}
+                        {v: 'relic', l: '🟣 遺跡神器'},
+                        {v: 'avalon', l: '🟡 阿瓦隆神器'}
                       ]" :key="'rad_art_' + opt.v"
                       @click="artifactFilter = opt.v"
                       :class="artifactFilter === opt.v ? 'bg-purple-600 text-white font-bold shadow-sm ring-1 ring-purple-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
@@ -1708,7 +1709,8 @@
                         {v: 'artifact', l: '✨ 全部神器'},
                         {v: 'rune', l: '🔵 符文神器'},
                         {v: 'soul', l: '🔴 魂石神器'},
-                        {v: 'relic', l: '🟣 遺跡神器'}
+                        {v: 'relic', l: '🟣 遺跡神器'},
+                        {v: 'avalon', l: '🟡 阿瓦隆神器'}
                       ]" :key="'royal_art_' + opt.v"
                       @click="royalArtifactFilter = opt.v"
                       :class="royalArtifactFilter === opt.v ? 'bg-purple-600 text-white font-bold shadow-sm ring-1 ring-purple-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
@@ -2835,7 +2837,7 @@
                   </span>
                 </h2>
                 <div class="text-xs text-gray-400 mt-0.5">
-                  整合精煉原料（80款）、三階神器元件（420款）、符文／魂石／遺跡（15款），並預留藥水草藥與精煉原礦分頁架構。
+                  整合精煉原料（80款）、原始採集材／T3／石磚（95款）、四階神器元件（560款，含阿瓦隆）、符文／魂石／遺跡／阿瓦隆碎片（20款），並預留藥水草藥分頁架構。
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -2884,8 +2886,8 @@
                 <button @click="priceCheckerTab = 'enchant'"
                         :class="priceCheckerTab === 'enchant' ? 'bg-indigo-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
                         class="px-3 py-1.5 rounded-md transition flex items-center space-x-1.5">
-                  <span>🔮 符文・魂石・遺跡</span>
-                  <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ enchantMats.length || 15 }}</span>
+                  <span>🔮 符文・魂石・遺跡・阿瓦隆碎片</span>
+                  <span class="text-[10px] px-1.5 rounded bg-black/30 font-mono">{{ enchantMats.length || 20 }}</span>
                 </button>
               </div>
 
@@ -2913,7 +2915,7 @@
             <div v-if="priceCheckerTab === 'artifacts'" class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-albion-border/30 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-gray-400 font-medium">神器階級:</span>
-                <button v-for="at in [{v:'all',l:'全部'},{v:'rune',l:'🔵 符文'},{v:'soul',l:'🔴 魂石'},{v:'relic',l:'🟣 遺跡'}]" :key="'pc_at_' + at.v"
+                <button v-for="at in [{v:'all',l:'全部'},{v:'rune',l:'🔵 符文'},{v:'soul',l:'🔴 魂石'},{v:'relic',l:'🟣 遺跡'},{v:'avalon',l:'🟡 阿瓦隆'}]" :key="'pc_at_' + at.v"
                         @click="priceCheckerArtTier = at.v"
                         :class="priceCheckerArtTier === at.v ? 'bg-purple-600 text-white font-bold' : 'bg-albion-card text-gray-300 border border-albion-border'"
                         class="px-2 py-0.5 rounded transition">{{ at.l }}</button>
@@ -3095,7 +3097,7 @@
           </div>
           </div>
 
-          <!-- 子視圖 B：420 款三階神器元件 7 城比價網矩陣 -->
+          <!-- 子視圖 B：560 款四階神器元件（含阿瓦隆）7 城比價網矩陣 -->
           <div v-show="priceCheckerTab === 'artifacts'" class="bg-albion-panel border border-albion-border rounded-xl overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs">
@@ -3179,7 +3181,7 @@
             </div>
           </div>
 
-          <!-- 子視圖 C：符文・魂石・遺跡 7 城比價表 -->
+          <!-- 子視圖 C：符文・魂石・遺跡・阿瓦隆碎片 7 城比價表 -->
           <div v-show="priceCheckerTab === 'enchant'" class="bg-albion-panel border border-albion-border rounded-xl overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs">
@@ -3441,6 +3443,30 @@
       <!-- ================= 5. 專精配置 TAB ================= -->
       <div v-show="currentTab === 'specs'" class="space-y-4">
 
+        <!-- 雙頁籤切換：裝備製造專精 vs 資源精煉專精 -->
+        <div class="bg-albion-panel border border-albion-border rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm">
+          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-albion-dark border border-albion-border gap-0.5">
+            <button @click="specsSubTab = 'crafting'"
+                    :class="specsSubTab === 'crafting' ? 'bg-purple-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                    class="px-4 py-2 rounded-md transition flex items-center space-x-2">
+              <span>⚔️ 裝備製造專精</span>
+              <span class="text-[10px] px-1.5 py-0.2 rounded bg-black/30 font-mono">{{ equipmentDefinitions.length || 192 }} 款</span>
+            </button>
+            <button @click="specsSubTab = 'refining'"
+                    :class="specsSubTab === 'refining' ? 'bg-sky-600 text-white font-bold shadow' : 'text-gray-300 hover:text-white'"
+                    class="px-4 py-2 rounded-md transition flex items-center space-x-2">
+              <span>⚒️ 資源精煉專精</span>
+              <span class="text-[10px] px-1.5 py-0.2 rounded bg-black/30 font-mono">{{ refiningTotalSpecAll }} / 2,500</span>
+            </button>
+          </div>
+          <div class="text-[11px] text-gray-400 px-2">
+            修改任何等級皆自動同步至本地與伺服器 <code class="text-purple-300">data/specs.json</code>
+          </div>
+        </div>
+
+        <!-- 裝備製造專精區 -->
+        <div v-show="specsSubTab === 'crafting'" class="space-y-4">
+
         <!-- 🔮 紅城符石單一入口導引 (#19 統一設定入口，避免重複維護兩份表單) -->
         <div class="bg-albion-panel border border-amber-500/40 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center space-x-2">
@@ -3524,9 +3550,28 @@
 
             <div class="w-full sm:w-64">
               <input type="text" v-model="specsSearchQuery" 
-                     placeholder="搜尋裝備或子類名稱 (例: 弓箭, 闊劍)..." 
+                     placeholder="搜尋裝備、子類或神器名 (例: 穿霧者, 弓箭)..." 
                      class="w-full px-3 py-1 bg-albion-card border border-albion-border rounded text-gray-200 placeholder-gray-500 focus:outline-none focus:border-purple-500">
             </div>
+          </div>
+
+          <!-- 神器階級篩選列 -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-purple-500/20">
+            <span class="text-gray-400 mr-1 font-medium">神器階級:</span>
+            <button v-for="opt in [
+                      {v: 'all', l: '全部裝備'},
+                      {v: 'non_artifact', l: '無神器 (+30 FCE/級)'},
+                      {v: 'artifact', l: '✨ 全部神器 (+15 FCE/級)'},
+                      {v: 'rune', l: '🔵 符文'},
+                      {v: 'soul', l: '🔴 魂石'},
+                      {v: 'relic', l: '🟣 遺跡'},
+                      {v: 'avalon', l: '🟡 阿瓦隆'}
+                    ]" :key="'spec_art_' + opt.v"
+                    @click="specsArtifactFilter = opt.v"
+                    :class="specsArtifactFilter === opt.v ? 'bg-purple-600 text-white font-bold shadow-sm ring-1 ring-purple-400' : 'bg-albion-card text-gray-300 hover:bg-albion-hover border border-albion-border'"
+                    class="px-2 py-0.5 rounded transition">
+              {{ opt.l }}
+            </button>
           </div>
         </div>
 
@@ -3575,9 +3620,19 @@
               <div v-for="eq in grp.items" :key="eq.id"
                    class="bg-albion-card p-3 rounded border border-albion-border/70 hover:border-purple-500/40 transition space-y-2">
                 
-                <div class="flex items-center justify-between">
-                  <div class="font-bold text-white text-xs">{{ eq.name }}</div>
-                  <span class="text-[10px] text-gray-400 font-mono">{{ eq.id }}</span>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center space-x-1.5 min-w-0">
+                    <span class="font-bold text-white text-xs truncate">{{ eq.name }}</span>
+                    <span v-if="eq.is_artifact"
+                          class="text-[9px] px-1 py-0.2 rounded font-bold shrink-0"
+                          :class="getArtifactTierBadgeClass(eq.artifact_tier)"
+                          :title="`神器元件：${eq.artifact_name || ''}（同系互助 +15 FCE/級）`">
+                      {{ getArtifactTierShortLabel(eq.artifact_tier) }}
+                    </span>
+                  </div>
+                  <span class="text-[10px] font-mono shrink-0" :class="eq.is_artifact ? 'text-amber-300/80' : 'text-sky-300/80'">
+                    {{ eq.is_artifact ? '+15 FCE' : '+30 FCE' }}
+                  </span>
                 </div>
 
                 <!-- 單品外圈專精 Slider -->
@@ -3631,6 +3686,124 @@
               </div>
             </div>
 
+          </div>
+        </div>
+        </div>
+
+        <!-- ⚒️ 資源精煉專精星盤配置區 (5 大資源 × T4~T8) -->
+        <div v-show="specsSubTab === 'refining'" class="space-y-4">
+          <!-- 頂部全域總覽與快捷按鈕 -->
+          <div class="bg-gradient-to-r from-sky-950/60 via-albion-panel to-albion-card border border-sky-500/40 rounded-xl p-4 space-y-3 text-xs shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-sky-500/20 pb-3">
+              <div class="flex items-center space-x-2.5">
+                <span class="text-2xl">⚒️</span>
+                <div>
+                  <div class="text-sm font-bold text-white tracking-wide flex items-center space-x-2">
+                    <span>資源精煉等級專精配置 (Refining Destiny Board)</span>
+                    <span class="text-xs px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/60 font-mono font-bold">
+                      總專精 {{ refiningTotalSpecAll }} / 2,500
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-gray-400 mt-0.5">
+                    官方 FCE ＝ <b class="text-sky-300">該階專精 × 250 ＋ 同系 T4~T8 專精總和 × 30</b>（每 10,000 FCE 專注點消耗減半，500/500 滿級為基礎值 1/16）。
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button @click="manualSaveSpecs"
+                        class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow">
+                  ☁️ 同步至伺服器
+                </button>
+                <button @click="setAllRefiningSpecs(100)"
+                        class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold transition shadow">
+                  🚀 全精煉設為 100
+                </button>
+                <button @click="setAllRefiningSpecs(50)"
+                        class="px-2.5 py-1.5 rounded bg-indigo-700 hover:bg-indigo-600 text-white font-bold transition">
+                  ⚖️ 全設為 50
+                </button>
+                <button @click="setAllRefiningSpecs(0)"
+                        class="px-2.5 py-1.5 rounded bg-albion-card hover:bg-albion-hover text-gray-300 border border-albion-border transition">
+                  🧹 全歸 0
+                </button>
+              </div>
+            </div>
+            <!-- 全域進度條 -->
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-mono text-gray-300">
+                <span>全資源精煉總進度</span>
+                <span>{{ ((refiningTotalSpecAll / 2500) * 100).toFixed(1) }}%</span>
+              </div>
+              <div class="w-full h-2 bg-albion-dark rounded-full overflow-hidden border border-albion-border/70">
+                <div class="h-full bg-gradient-to-r from-sky-500 via-indigo-400 to-purple-500 transition-all duration-300"
+                     :style="{ width: Math.min(100, (refiningTotalSpecAll / 2500) * 100) + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 五大資源精煉卡片網格 -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div v-for="fam in REFINING_FAMILIES.filter(f => f.key !== 'all')" :key="'full_rf_spec_' + fam.key"
+                 class="bg-albion-panel border border-albion-border rounded-xl p-4 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between border-b border-albion-border/60 pb-2.5">
+                <div class="flex items-center space-x-2">
+                  <span class="text-xl">{{ fam.icon }}</span>
+                  <div>
+                    <div class="font-bold text-white text-sm flex items-center space-x-1.5">
+                      <span>{{ fam.label }}精煉</span>
+                      <span class="text-[10px] px-1.5 py-0.2 rounded border font-normal" :class="getCityBadgeClass(fam.bonusCity)">{{ fam.cityShort }}加成</span>
+                    </div>
+                    <div class="text-[10px] text-gray-400 font-mono">
+                      專精總和：<b class="text-sky-300">{{ getRefiningFamilyTotalSpec(fam.key) }} / 500</b>（互助貢獻 +{{ getRefiningFamilyTotalSpec(fam.key) * 30 }} FCE）
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center space-x-1 text-[10px]">
+                  <button @click="setRefiningFamilyAllMax(fam.key, 100)" class="px-1.5 py-0.5 rounded bg-sky-700 hover:bg-sky-600 text-white font-bold">全100</button>
+                  <button @click="setRefiningFamilyAllMax(fam.key, 50)" class="px-1.5 py-0.5 rounded bg-indigo-800 hover:bg-indigo-700 text-indigo-100">50</button>
+                  <button @click="setRefiningFamilyAllMax(fam.key, 0)" class="px-1.5 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-gray-300">歸0</button>
+                </div>
+              </div>
+
+              <!-- 資源家族進度條 -->
+              <div class="w-full h-1.5 bg-albion-dark rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-emerald-500 to-sky-400 transition-all duration-300"
+                     :style="{ width: Math.min(100, (getRefiningFamilyTotalSpec(fam.key) / 500) * 100) + '%' }"></div>
+              </div>
+
+              <!-- T4 ~ T8 各階滑桿 + 即時專注消耗預覽 -->
+              <div class="space-y-2.5">
+                <div v-for="t in [4, 5, 6, 7, 8]" :key="'full_' + fam.key + '_t' + t"
+                     class="bg-albion-card/80 border border-albion-border/70 rounded-lg p-2.5 space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <div class="flex items-center space-x-2">
+                      <span class="px-1.5 py-0.2 rounded font-mono font-bold text-[10px]" :class="getTierBadgeClass(t + '.0')">T{{ t }}</span>
+                      <span class="text-gray-300 font-bold">{{ fam.label }}</span>
+                      <span class="text-[10px] text-purple-300 font-mono">FCE {{ formatNumber(getRefiningTierFce(fam.key, t)) }}</span>
+                    </div>
+                    <div class="flex items-center space-x-1.5">
+                      <input type="number" min="0" max="100"
+                             :value="getRefiningSpec(fam.key, t)"
+                             @input="setRefiningSpec(fam.key, t, $event.target.value)"
+                             class="w-14 px-1.5 py-0.5 bg-albion-dark border border-sky-500/50 rounded text-center text-sky-300 font-mono font-bold text-xs focus:outline-none focus:border-sky-400">
+                      <span class="text-[10px] text-gray-500">/100</span>
+                    </div>
+                  </div>
+                  <input type="range" min="0" max="100"
+                         :value="getRefiningSpec(fam.key, t)"
+                         @input="setRefiningSpec(fam.key, t, $event.target.value)"
+                         class="w-full accent-sky-500 cursor-pointer">
+                  <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-gray-400">
+                    <span>
+                      T{{ t }}.0：<b class="text-emerald-300">{{ getRefiningTierFocusPreview(fam.key, t, 0).focusCost }}</b> 點/件（10k≈{{ formatNumber(getRefiningTierFocusPreview(fam.key, t, 0).crafts10k) }}件）
+                    </span>
+                    <span v-if="fam.key !== 'STONEBLOCK'">
+                      T{{ t }}.3：<b class="text-purple-300">{{ getRefiningTierFocusPreview(fam.key, t, 3).focusCost }}</b> 點/件
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -3896,7 +4069,7 @@
               <button @click="showRefiningSpecsPanel = !showRefiningSpecsPanel"
                       :class="showRefiningSpecsPanel ? 'bg-purple-600 text-white font-bold' : 'bg-albion-card text-purple-300 border border-purple-700/60 hover:bg-purple-950/50'"
                       class="px-3 py-1 rounded-lg transition flex items-center space-x-1.5">
-                <span>🎛️ 精煉專精配置 (影響專注點)</span>
+                <span>🎛️ 精煉專精配置 ({{ refiningTotalSpecAll }}/2500)</span>
                 <span>{{ showRefiningSpecsPanel ? '▲' : '▼' }}</span>
               </button>
             </div>
@@ -3907,7 +4080,13 @@
                 <div class="text-purple-200 font-bold">
                   🎯 精煉星盤專精設定（官方 FCE ＝ 該階專精 × 250 ＋ 同系五階總和 × 30，500/500 滿專注可省 16 倍專注點）
                 </div>
-                <span class="text-gray-400">修改後自動儲存至 data/specs.json</span>
+                <div class="flex items-center space-x-2">
+                  <span class="text-gray-400">自動儲存至 data/specs.json</span>
+                  <button @click="currentTab = 'specs'; specsSubTab = 'refining'"
+                          class="px-2 py-0.5 rounded bg-sky-700 hover:bg-sky-600 text-white font-bold transition whitespace-nowrap">
+                    前往完整精煉專精星盤頁 →
+                  </button>
+                </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
                 <div v-for="fam in REFINING_FAMILIES.filter(f => f.key !== 'all')" :key="'rf_spec_' + fam.key"
@@ -4702,6 +4881,6 @@
       }
     }, 8000);
   </script>
-  <script type="module" src="/static/js/main.js?v=20261220a" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261220a')"></script>
+  <script type="module" src="/static/js/main.js?v=20261220b" onerror="window.__ALBION_BOOT_FAIL__('無法載入 main.js?v=20261220b')"></script>
 </body>
 </html>

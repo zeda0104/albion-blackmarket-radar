@@ -1,5 +1,5 @@
 // 皇家城市製造分頁狀態、選品排序與量化指標（支援黑市出貨 & 預估市價折數批發）
-import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261220a';
+import { getRoyalItemCost, computeSafeBatchBreakdown } from './utils.js?v=20261220b';
 
 export function useRoyal(state, radar, specs = null) {
   const { computed } = window.Vue;
@@ -336,7 +336,7 @@ export function useRoyal(state, radar, specs = null) {
     tags.push(state.royalProfitFilter.value === 'all' ? '含虧損・無單品項' : '僅看可賺');
     tags.push(costMode.value === 'focus' ? '計算模式：下專注' : '計算模式：無專注');
     if (royalArtifactFilter.value !== 'all') {
-      const artMap = { non_artifact: '僅無神器', artifact: '全部神器', rune: '符文神器', soul: '魂石神器', relic: '遺跡神器' };
+      const artMap = { non_artifact: '僅無神器', artifact: '全部神器', rune: '符文神器', soul: '魂石神器', relic: '遺跡神器', avalon: '阿瓦隆神器' };
       tags.push(`神器:${artMap[royalArtifactFilter.value] || royalArtifactFilter.value}`);
     }
     if (selectedRoyalCity.value !== 'all') tags.push(`城市:${selectedRoyalCity.value}`);
@@ -446,7 +446,7 @@ export function useRoyal(state, radar, specs = null) {
       list = list.filter(e => !e.is_artifact);
     } else if (royalArtifactFilter.value === 'artifact') {
       list = list.filter(e => !!e.is_artifact);
-    } else if (['rune', 'soul', 'relic'].includes(royalArtifactFilter.value)) {
+    } else if (['rune', 'soul', 'relic', 'avalon'].includes(royalArtifactFilter.value)) {
       list = list.filter(e => e.is_artifact && e.artifact_tier === royalArtifactFilter.value);
     }
 

@@ -226,16 +226,55 @@ ARTIFACT_EQUIPMENT_DEFINITIONS = [
 
 EQUIPMENT_DEFINITIONS.extend(ARTIFACT_EQUIPMENT_DEFINITIONS)
 
+# 阿瓦隆神器裝備定義 (28 項：獵人 9 + 法師 9 + 戰士 10，神器元件由 T4~T8 阿瓦隆碎片合成)
+AVALON_EQUIPMENT_DEFINITIONS = [
+    # ================== 🟡 獵人小屋 阿瓦隆神器 ==================
+    {"id": "OFF_TALISMAN_AVALON", "name": "神聖權杖", "cat": "獵人小屋", "subcat": "副手", "recipe": {"PLANKS": 4, "CLOTH": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_TALISMAN_AVALON", "artifact_name": "阿瓦隆破碎紀念物", "artifact_tier": "avalon"},
+    {"id": "2H_DAGGER_KATAR_AVALON", "name": "憤怒拳刃", "cat": "獵人小屋", "subcat": "匕首", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DAGGER_KATAR_AVALON", "artifact_name": "染血古物", "artifact_tier": "avalon"},
+    {"id": "2H_BOW_AVALON", "name": "穿霧者", "cat": "獵人小屋", "subcat": "弓箭", "recipe": {"PLANKS": 32}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_BOW_AVALON", "artifact_name": "無瑕手工弓身", "artifact_tier": "avalon"},
+    {"id": "ARMOR_LEATHER_AVALON", "name": "堅韌外套", "cat": "獵人小屋", "subcat": "皮外套", "recipe": {"LEATHER": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_LEATHER_AVALON", "artifact_name": "先知飾帶", "artifact_tier": "avalon"},
+    {"id": "HEAD_LEATHER_AVALON", "name": "堅韌兜帽", "cat": "獵人小屋", "subcat": "皮甲兜帽", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_LEATHER_AVALON", "artifact_name": "先知襯墊", "artifact_tier": "avalon"},
+    {"id": "SHOES_LEATHER_AVALON", "name": "堅韌鞋子", "cat": "獵人小屋", "subcat": "皮鞋", "recipe": {"LEATHER": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_LEATHER_AVALON", "artifact_name": "先知扣環", "artifact_tier": "avalon"},
+    {"id": "MAIN_NATURESTAFF_AVALON", "name": "鐵根法杖", "cat": "獵人小屋", "subcat": "自然法杖", "recipe": {"PLANKS": 16, "CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_NATURESTAFF_AVALON", "artifact_name": "無根永生幼苗", "artifact_tier": "avalon"},
+    {"id": "2H_QUARTERSTAFF_AVALON", "name": "聖杯追尋者", "cat": "獵人小屋", "subcat": "鐵頭棍", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_QUARTERSTAFF_AVALON", "artifact_name": "陳舊手杖", "artifact_tier": "avalon"},
+    {"id": "MAIN_SPEAR_LANCE_AVALON", "name": "破曉者", "cat": "獵人小屋", "subcat": "長矛", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_SPEAR_LANCE_AVALON", "artifact_name": "破損先祖護手", "artifact_tier": "avalon"},
+    # ================== 🟡 法師之塔 阿瓦隆神器 ==================
+    {"id": "OFF_CENSER_AVALON", "name": "天界香爐", "cat": "法師之塔", "subcat": "副手", "recipe": {"CLOTH": 4, "LEATHER": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_CENSER_AVALON", "artifact_name": "破損天界信物", "artifact_tier": "avalon"},
+    {"id": "MAIN_FROSTSTAFF_AVALON", "name": "冰嘯法杖", "cat": "法師之塔", "subcat": "寒冰法杖", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_FROSTSTAFF_AVALON", "artifact_name": "冰晶碎片", "artifact_tier": "avalon"},
+    {"id": "SHOES_CLOTH_AVALON", "name": "純潔便鞋", "cat": "法師之塔", "subcat": "布便鞋", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_CLOTH_AVALON", "artifact_name": "聖潔綁帶", "artifact_tier": "avalon"},
+    {"id": "HEAD_CLOTH_AVALON", "name": "純潔風帽", "cat": "法師之塔", "subcat": "布甲風帽", "recipe": {"CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_CLOTH_AVALON", "artifact_name": "聖潔面具", "artifact_tier": "avalon"},
+    {"id": "ARMOR_CLOTH_AVALON", "name": "純潔長袍", "cat": "法師之塔", "subcat": "布長袍", "recipe": {"CLOTH": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_CLOTH_AVALON", "artifact_name": "聖潔腰帶", "artifact_tier": "avalon"},
+    {"id": "2H_FIRE_RINGPAIR_AVALON", "name": "暮歌之戒", "cat": "法師之塔", "subcat": "火焰法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_FIRE_RINGPAIR_AVALON", "artifact_name": "柔光之戒", "artifact_tier": "avalon"},
+    {"id": "2H_ARCANE_RINGPAIR_AVALON", "name": "夜禱之戒", "cat": "法師之塔", "subcat": "祕術法杖", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_ARCANE_RINGPAIR_AVALON", "artifact_name": "沉眠之戒", "artifact_tier": "avalon"},
+    {"id": "MAIN_HOLYSTAFF_AVALON", "name": "墮神法杖", "cat": "法師之塔", "subcat": "神聖法杖", "recipe": {"PLANKS": 16, "CLOTH": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_HOLYSTAFF_AVALON", "artifact_name": "救世珍寶", "artifact_tier": "avalon"},
+    {"id": "MAIN_CURSEDSTAFF_AVALON", "name": "喚影者", "cat": "法師之塔", "subcat": "詛咒法杖", "recipe": {"PLANKS": 16, "METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_MAIN_CURSEDSTAFF_AVALON", "artifact_name": "碎裂混沌寶珠", "artifact_tier": "avalon"},
+    # ================== 🟡 戰士鐵匠鋪 阿瓦隆神器 ==================
+    {"id": "OFF_SHIELD_AVALON", "name": "星域神盾", "cat": "戰士鐵匠鋪", "subcat": "副手", "recipe": {"PLANKS": 4, "METALBAR": 4}, "is_artifact": True, "artifact_id": "ARTEFACT_OFF_SHIELD_AVALON", "artifact_name": "阿瓦隆碎裂傳世寶", "artifact_tier": "avalon"},
+    {"id": "2H_CLAYMORE_AVALON", "name": "擁王者", "cat": "戰士鐵匠鋪", "subcat": "劍", "recipe": {"METALBAR": 20, "LEATHER": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_CLAYMORE_AVALON", "artifact_name": "先王遺物", "artifact_tier": "avalon"},
+    {"id": "2H_CROSSBOW_CANNON_AVALON", "name": "塑能者", "cat": "戰士鐵匠鋪", "subcat": "十字弓", "recipe": {"PLANKS": 20, "METALBAR": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_CROSSBOW_CANNON_AVALON", "artifact_name": "阿瓦隆詠唱旋輪", "artifact_tier": "avalon"},
+    {"id": "2H_KNUCKLES_AVALON", "name": "阿瓦隆之拳", "cat": "戰士鐵匠鋪", "subcat": "戰拳", "recipe": {"METALBAR": 12, "LEATHER": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_KNUCKLES_AVALON", "artifact_name": "阿瓦隆破損護手", "artifact_tier": "avalon"},
+    {"id": "2H_AXE_AVALON", "name": "破界者", "cat": "戰士鐵匠鋪", "subcat": "斧", "recipe": {"PLANKS": 12, "METALBAR": 20}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_AXE_AVALON", "artifact_name": "阿瓦隆戰鬥回憶錄", "artifact_tier": "avalon"},
+    {"id": "ARMOR_PLATE_AVALON", "name": "英勇護甲", "cat": "戰士鐵匠鋪", "subcat": "板甲護甲", "recipe": {"METALBAR": 16}, "is_artifact": True, "artifact_id": "ARTEFACT_ARMOR_PLATE_AVALON", "artifact_name": "尊榮金屬護甲", "artifact_tier": "avalon"},
+    {"id": "SHOES_PLATE_AVALON", "name": "英勇長靴", "cat": "戰士鐵匠鋪", "subcat": "板甲長靴", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_SHOES_PLATE_AVALON", "artifact_name": "尊榮腿甲", "artifact_tier": "avalon"},
+    {"id": "HEAD_PLATE_AVALON", "name": "英勇頭盔", "cat": "戰士鐵匠鋪", "subcat": "板甲頭盔", "recipe": {"METALBAR": 8}, "is_artifact": True, "artifact_id": "ARTEFACT_HEAD_PLATE_AVALON", "artifact_name": "尊榮面甲", "artifact_tier": "avalon"},
+    {"id": "2H_DUALMACE_AVALON", "name": "守誓者", "cat": "戰士鐵匠鋪", "subcat": "錘矛", "recipe": {"METALBAR": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_DUALMACE_AVALON", "artifact_name": "破碎誓言", "artifact_tier": "avalon"},
+    {"id": "2H_HAMMER_AVALON", "name": "正義之手", "cat": "戰士鐵匠鋪", "subcat": "鎚", "recipe": {"METALBAR": 20, "CLOTH": 12}, "is_artifact": True, "artifact_id": "ARTEFACT_2H_HAMMER_AVALON", "artifact_name": "萬金之手", "artifact_tier": "avalon"},
+]
+
+EQUIPMENT_DEFINITIONS.extend(AVALON_EQUIPMENT_DEFINITIONS)
+
 ARTIFACT_TIER_LABELS = {
     "rune": "符文神器",
     "soul": "魂石神器",
     "relic": "遺跡神器",
+    "avalon": "阿瓦隆神器",
 }
 
 ENCHANT_MAT_TYPES = {
     "RUNE": "符文",
     "SOUL": "魂石",
     "RELIC": "遺跡",
+    "SHARD_AVALONIAN": "阿瓦隆碎片",
 }
 
 # 材料類別與顯示名稱
@@ -389,7 +428,7 @@ def get_all_artifact_items():
     return items
 
 def get_all_enchant_material_ids():
-    """獲取 T4~T8 符文、魂石、遺跡共 15 項附魔材料清單"""
+    """獲取 T4~T8 符文、魂石、遺跡、阿瓦隆碎片共 20 項附魔／合成材料清單"""
     items = []
     for mat_type, mat_name in ENCHANT_MAT_TYPES.items():
         for base_t in [4, 5, 6, 7, 8]:
@@ -415,7 +454,7 @@ def get_equipment_rune_requirement(recipe: dict) -> int:
     return total_mats * 12
 
 def get_all_equipment_items():
-    """獲取全部 164 項裝備（80 無神器 + 84 三階神器）在 20 個階級下的完整清單 (共 3280 項)"""
+    """獲取全部 192 項裝備（80 無神器 + 84 三階神器 + 28 阿瓦隆神器）在 20 個階級下的完整清單 (共 3840 項)"""
     load_definitions_from_excel()
     all_items = []
     for eq in EQUIPMENT_DEFINITIONS:

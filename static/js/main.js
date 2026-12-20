@@ -23,15 +23,15 @@ import {
   getTierBadgeClass,
   getArtifactTierBadgeClass,
   getArtifactTierShortLabel,
-} from './utils.js?v=20261220a';
-import { createCoreState } from './state.js?v=20261220a';
-import { useLedger } from './ledger.js?v=20261220a';
-import { useSpecs } from './specs.js?v=20261220a';
-import { useRadar } from './radar.js?v=20261220a';
-import { useRoyal } from './royal.js?v=20261220a';
-import { useBatch } from './batch.js?v=20261220a';
-import { useMammoth } from './mammoth.js?v=20261220a';
-import { useRefining } from './refining.js?v=20261220a';
+} from './utils.js?v=20261220b';
+import { createCoreState } from './state.js?v=20261220b';
+import { useLedger } from './ledger.js?v=20261220b';
+import { useSpecs } from './specs.js?v=20261220b';
+import { useRadar } from './radar.js?v=20261220b';
+import { useRoyal } from './royal.js?v=20261220b';
+import { useBatch } from './batch.js?v=20261220b';
+import { useMammoth } from './mammoth.js?v=20261220b';
+import { useRefining } from './refining.js?v=20261220b';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 
