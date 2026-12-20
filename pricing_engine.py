@@ -1307,7 +1307,7 @@ def build_refining_entry(
 
     raw_best_p, raw_best_city, raw_best_ts = _pick_cheapest_city(raw_cities, REFINING_ROYAL_FIVE)
     prev_best_p, prev_best_city, prev_best_ts = _pick_cheapest_city(prev_cities, REFINING_ROYAL_FIVE)
-    out_high_p, out_high_city, out_high_ts = _pick_highest_city(out_cities, REFINING_SIX_CITIES)
+    out_high_p, out_high_city, out_high_ts = _pick_highest_city(out_cities, REFINING_ROYAL_FIVE)
 
     # 預設精煉基準：加成城直買原料 + 加成城就地掛賣（缺價時自動退回皇家最低價供參考）
     eff_raw_p = raw_bonus_p if raw_bonus_p > 0 else raw_best_p

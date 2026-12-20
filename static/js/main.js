@@ -31,7 +31,7 @@ import { useRadar } from './radar.js?v=20261220b';
 import { useRoyal } from './royal.js?v=20261220b';
 import { useBatch } from './batch.js?v=20261220b';
 import { useMammoth } from './mammoth.js?v=20261220b';
-import { useRefining } from './refining.js?v=20261220b';
+import { useRefining } from './refining.js?v=20261221a';
 
 const { createApp, onMounted, onUnmounted } = window.Vue;
 

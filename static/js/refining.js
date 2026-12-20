@@ -41,7 +41,6 @@ export const REFINING_CITY_SHORT = {
 };
 
 const ROYAL_FIVE = ['Fort Sterling', 'Martlock', 'Lymhurst', 'Thetford', 'Bridgewatch'];
-const SIX_CITIES = ['Fort Sterling', 'Martlock', 'Lymhurst', 'Thetford', 'Bridgewatch', 'Caerleon'];
 
 export function useRefining(state, specs = null, ledger = null) {
   const { computed } = window.Vue;
@@ -201,7 +200,7 @@ export function useRefining(state, specs = null, ledger = null) {
     if (targetMode === 'best_city') {
       let bestP = 0;
       let bestC = '';
-      for (const c of SIX_CITIES) {
+      for (const c of ROYAL_FIVE) {
         const p = Number((cityMap[c] || {}).sell_min || 0);
         if (p > bestP) {
           bestP = p;

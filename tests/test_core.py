@@ -892,8 +892,8 @@ class TestChecklist24Fixes(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("?v=20261220b", html)
-        self.assertNotIn("?v=20261220a", html)
+        self.assertIn("?v=20261221a", html)
+        self.assertNotIn("?v=20261220b", html)
         self.assertIn("量化製造與查價網", html)
         self.assertIn("radarEmptyDiagnostics", html)
         self.assertIn("materialsMissingQuoteCount", html)
@@ -1156,6 +1156,33 @@ class TestRefiningModule(unittest.TestCase):
         api_res = app.get_refining()
         self.assertTrue(api_res["success"])
         self.assertEqual(api_res["count"], 85)
+
+    def test_refining_best_sell_excludes_caerleon(self):
+        recipes = items_database.get_all_refining_recipes()
+        t6_planks = next(r for r in recipes if r["id"] == "T6_PLANKS")
+        lookup = {
+            "T6_WOOD": {"Fort Sterling": {"sell_min": 500, "updated_at": "2026-12-20T00:00:00"}},
+            "T5_PLANKS": {"Fort Sterling": {"sell_min": 1000, "updated_at": "2026-12-20T00:00:00"}},
+            "T6_PLANKS": {
+                "Fort Sterling": {"sell_min": 1800, "updated_at": "2026-12-20T00:00:00"},
+                "Lymhurst": {"sell_min": 2500, "updated_at": "2026-12-20T00:00:00"},
+                "Caerleon": {"sell_min": 9999, "updated_at": "2026-12-20T00:00:00"},
+            },
+        }
+        entry = pricing_engine.build_refining_entry(t6_planks, lookup, station_fee_rate=400, tax_rate=0.065)
+        self.assertEqual(entry["out_best_royal_city"], "Lymhurst")
+        self.assertEqual(entry["out_best_royal_price"], 2500)
+        self.assertEqual(entry["out_caerleon_price"], 9999)
+
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "static", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("皇家城市最高價", html)
+        self.assertNotIn("六城最高價", html)
+
+        with open(os.path.join(root, "static", "js", "refining.js"), encoding="utf-8") as f:
+            refining_js = f.read()
+        self.assertNotIn("SIX_CITIES", refining_js)
 
 
 if __name__ == "__main__":
